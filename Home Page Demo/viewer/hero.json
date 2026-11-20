@@ -1,0 +1,427 @@
+{
+  "rev": 9,
+  "version": 1,
+  "model": "models/rdp-600.glb",
+  "savedAt": "2026-11-09T22:49:33.214Z",
+  "controls": {
+    "matMode": "paint",
+    "shading": "smooth",
+    "wire": false,
+    "xray": false,
+    "color": "#000000",
+    "metal": 0.6,
+    "rough": 0.35,
+    "gradDirSlate": "v",
+    "gradDirTeal": "h",
+    "gradSlate0": 0,
+    "gradSlate1": 41,
+    "gradSlate2": 100,
+    "gradTeal0": 0,
+    "gradTeal1": 56,
+    "gradTeal2": 100,
+    "cuGlow0": 0,
+    "cuGlow1": 34,
+    "cuGlow2": 63,
+    "cuGlow3": 87,
+    "cuGlow4": 100,
+    "cuGlowAmt": 100,
+    "cuShade0": 0,
+    "cuShade1": 28,
+    "cuShade2": 62,
+    "cuShade3": 100,
+    "cuShadeAmt": 100,
+    "cuWarm0": 0,
+    "cuWarm1": 50,
+    "cuWarm2": 100,
+    "cuWarmAmt": 100,
+    "cuHaze0": 0,
+    "cuHaze1": 42,
+    "cuHaze2": 100,
+    "cuHazeAmt": 94,
+    "bgStyle": "cyc-copper",
+    "bgYaw": 0,
+    "bgLight": 1,
+    "bgCrease": 0.5,
+    "bg": "#1b1d22",
+    "grid": false,
+    "axes": false,
+    "env": 0.15,
+    "spin": false,
+    "cam": "persp",
+    "lightPreset": "glow",
+    "lightFollow": false,
+    "lightShow": false,
+    "lightAngle": 0,
+    "camFill": 0,
+    "lightPower": 1,
+    "exposure": 1.1,
+    "shadows": true,
+    "shadowStrength": 0.5,
+    "shadowSoft": 6.6,
+    "shadowFade": 0.36,
+    "objRot": 180,
+    "door0": 0,
+    "door1": 0,
+    "door2": 0,
+    "door3": 0,
+    "breakdown": 0,
+    "bdSide": 0,
+    "bdLift": 0,
+    "bdRow": 1,
+    "bdRowGap": 100,
+    "bdRowWings": 19,
+    "bdRowFan": 32,
+    "bdRowCore": 33,
+    "explode": 0,
+    "explodeDir": "xz",
+    "section": true,
+    "secAxis": "z",
+    "secPos": 0,
+    "secFlip": true,
+    "secMode": "center",
+    "copperColor": "#d3633d",
+    "copperRough": 0.57,
+    "copperCount": 82,
+    "silverColor": "#b3b3b3",
+    "silverGrad": 0.63,
+    "silverRough": 0.35,
+    "silverCount": 6,
+    "clickMode": "inspect",
+    "camFov": 21,
+    "renderStyle": "shaded",
+    "bpInk": "#000000",
+    "bpPaper": "#f1efeb",
+    "bpWeight": 1,
+    "bpCrease": 30,
+    "bpDepth": 0.01,
+    "bpMinSize": 0,
+    "bpQuality": "2",
+    "bpGrid": true,
+    "bpTint": false,
+    "introDur": 2.2,
+    "introLead": 1.3,
+    "lookOn": true,
+    "lookTurn": 5,
+    "lookTilt": 2,
+    "lookBg": 8,
+    "lookLight": 15,
+    "lookEase": 0.45,
+    "parallax": 0.3,
+    "cuBase": 0
+  },
+  "camera": {
+    "type": "persp",
+    "position": [
+      0.0202,
+      2.0879,
+      14.8837
+    ],
+    "target": [
+      -0.0045,
+      2.25,
+      0
+    ],
+    "zoom": 1
+  },
+  "parts": {
+    "right": true,
+    "right_(glass)": true,
+    "middle": true,
+    "middle_(glass)": true,
+    "left": true,
+    "left_(glass)": true,
+    "RDP-ARM-600-2": true
+  },
+  "lights": {
+    "preset": "glow",
+    "head": 0,
+    "hemi": [
+      0.06,
+      "#9fb0c8",
+      "#0d0e10"
+    ],
+    "key": {
+      "on": true,
+      "int": 2.35,
+      "color": "#e2e9f2",
+      "az": 33,
+      "el": 3
+    },
+    "fill": {
+      "on": true,
+      "int": 1.3,
+      "color": "#cdd7e6",
+      "az": -100,
+      "el": 32
+    },
+    "rim": {
+      "on": true,
+      "int": 1.6,
+      "color": "#b9c8e0",
+      "az": -160,
+      "el": 24
+    },
+    "kick": {
+      "on": false,
+      "int": 1.5,
+      "color": "#ffffff",
+      "az": 100,
+      "el": 8
+    },
+    "top": {
+      "on": true,
+      "int": 0.5,
+      "color": "#ffffff",
+      "az": 0,
+      "el": 86
+    },
+    "spot": {
+      "on": false,
+      "int": 1.5,
+      "color": "#ffffff",
+      "az": 20,
+      "el": 70
+    },
+    "glow": {
+      "on": true,
+      "int": 40,
+      "color": "#ff6a1f",
+      "h": 0.2,
+      "pool": 0.75
+    },
+    "glowExtra": [
+      {
+        "on": true,
+        "int": 26,
+        "color": "#ff6a1f",
+        "h": 0.95
+      }
+    ],
+    "extra": [
+      {
+        "on": true,
+        "int": 1.65,
+        "color": "#ffffff",
+        "az": -140,
+        "el": 6
+      },
+      {
+        "on": true,
+        "int": 1.15,
+        "color": "#ffffff",
+        "az": 38,
+        "el": 10
+      }
+    ]
+  },
+  "copperPieces": [
+    1462,
+    1463,
+    1464,
+    1465,
+    1473,
+    1474,
+    1475,
+    1476,
+    1477,
+    1480,
+    2308,
+    2335,
+    2337,
+    2338,
+    2340,
+    2341,
+    2343,
+    2344,
+    2369,
+    2372,
+    2380,
+    2382,
+    2406,
+    2409,
+    2414,
+    2419,
+    2424,
+    2452,
+    2454,
+    2456,
+    2458,
+    2460,
+    2806,
+    2811,
+    2816,
+    2821,
+    2826,
+    2831,
+    2833,
+    2835,
+    2837,
+    2839,
+    3338,
+    3339,
+    3354,
+    3355,
+    3395,
+    4460,
+    4461,
+    4688,
+    4689,
+    4690,
+    4691,
+    4737,
+    4738,
+    4739,
+    4740,
+    4741,
+    4742,
+    4743,
+    4744,
+    4745,
+    4746,
+    4747,
+    4748,
+    4749,
+    4750,
+    4786,
+    4787,
+    4788,
+    4789,
+    4790,
+    4791,
+    4792,
+    4793,
+    4794,
+    4795,
+    4796,
+    4797,
+    4798,
+    4799,
+    4890
+  ],
+  "silverPieces": [
+    2496,
+    2878,
+    4681,
+    5000,
+    5002,
+    5003
+  ],
+  "hiddenPieces": [],
+  "intro": {
+    "c": {
+      "bdRow": 0,
+      "bdRowFan": 0,
+      "bdRowCore": 0,
+      "shadowStrength": 0.37,
+      "shadowSoft": 5.9,
+      "shadowFade": 0.73
+    },
+    "cam": {
+      "p": [
+        -8.217,
+        1.5101,
+        12.4077
+      ],
+      "t": [
+        -0.0045,
+        1.64,
+        0
+      ],
+      "f": 17
+    },
+    "key": 0.55,
+    "fit": 1.2
+  },
+  "keyframes": [
+    {
+      "at": 0,
+      "c": {
+        "bdRow": 1,
+        "bdRowFan": 32,
+        "bdRowCore": 33,
+        "cuHazeAmt": 94,
+        "cuGlow1": 34,
+        "cuGlow2": 63,
+        "cuGlow3": 87,
+        "cuBase": 0
+      },
+      "cam": {
+        "p": [
+          0.0202,
+          2.0879,
+          14.8837
+        ],
+        "t": [
+          -0.0045,
+          2.25,
+          0
+        ],
+        "f": 21
+      },
+      "lights": {
+        "key": {
+          "int": 2.35,
+          "az": 33,
+          "el": 3
+        },
+        "extra": [
+          {
+            "int": 1.65,
+            "az": -140,
+            "el": 6
+          },
+          {
+            "int": 1.15,
+            "az": 38,
+            "el": 10
+          }
+        ]
+      }
+    },
+    {
+      "at": 1,
+      "c": {
+        "bdRow": 0.005,
+        "bdRowFan": 0,
+        "bdRowCore": 0,
+        "cuHazeAmt": 12,
+        "cuGlow1": 52,
+        "cuGlow2": 82,
+        "cuGlow3": 100,
+        "cuBase": 100
+      },
+      "cam": {
+        "p": [
+          10.6795,
+          3.4579,
+          8.0298
+        ],
+        "t": [
+          4.2994,
+          2.25,
+          -0.4368
+        ],
+        "f": 21
+      },
+      "lights": {
+        "key": {
+          "int": 3.55,
+          "az": 24,
+          "el": 3
+        },
+        "extra": [
+          {
+            "int": 2.65,
+            "az": -55,
+            "el": 6
+          },
+          {
+            "int": 0.25,
+            "az": -65,
+            "el": -10
+          }
+        ]
+      }
+    }
+  ]
+}

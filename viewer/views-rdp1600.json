@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "views": [
+    {
+      "name": "Assembled",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "secPos": 1,
+        "copperCount": 0,
+        "silverCount": 0,
+        "explode": 0,
+        "breakdown": 0
+      },
+      "parts": {
+        "Enclosure_&_interior": true,
+        "Doors_&_panels": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": []
+    },
+    {
+      "name": "Doors open",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "secPos": 1,
+        "copperCount": 0,
+        "silverCount": 0,
+        "explode": 0,
+        "breakdown": 0,
+        "door0": 112,
+        "door1": 112,
+        "door2": 112
+      },
+      "parts": {
+        "Enclosure_&_interior": true,
+        "Doors_&_panels": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": []
+    },
+    {
+      "name": "Interior (doors off)",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "secPos": 1,
+        "copperCount": 0,
+        "silverCount": 0,
+        "explode": 0,
+        "breakdown": 0
+      },
+      "parts": {
+        "Enclosure_&_interior": true,
+        "Doors_&_panels": false
+      },
+      "metalOverrides": {},
+      "hiddenPieces": []
+    },
+    {
+      "name": "Exploded",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "secPos": 1,
+        "copperCount": 0,
+        "silverCount": 0,
+        "explode": 1.13,
+        "breakdown": 0
+      },
+      "parts": {
+        "Enclosure_&_interior": true,
+        "Doors_&_panels": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": []
+    },
+    {
+      "name": "Breakdown",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "secPos": 1,
+        "copperCount": 0,
+        "silverCount": 0,
+        "explode": 0,
+        "breakdown": 1,
+        "bgYaw": -128,
+        "lightAngle": -94
+      },
+      "parts": {
+        "Enclosure_&_interior": true,
+        "Doors_&_panels": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          -5.687,
+          2.442,
+          -5.768
+        ],
+        "target": [
+          0,
+          1.683,
+          -1.325
+        ],
+        "fov": 45
+      }
+    },
+    {
+      "name": "Breakdown (lift)",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "secPos": 1,
+        "copperCount": 0,
+        "silverCount": 0,
+        "explode": 0,
+        "breakdown": 1,
+        "bgYaw": -128,
+        "lightAngle": -94,
+        "bdLift": 1
+      },
+      "parts": {
+        "Enclosure_&_interior": true,
+        "Doors_&_panels": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          -7.279,
+          3.664,
+          -7.012
+        ],
+        "target": [
+          0,
+          2.692,
+          -1.325
+        ],
+        "fov": 45
+      }
+    }
+  ]
+}

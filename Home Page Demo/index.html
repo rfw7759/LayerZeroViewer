@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LayerZero — Proof, not promises (Route 2v3)</title>
+  <!-- Fonts are self-hosted from ../Fonts (see @font-face in styles.css) -->
+  <link rel="preload" href="../Fonts/PowerGroteskTrial-OTF/PowerGroteskTrial-Medium.otf" as="font" type="font/otf" crossorigin>
+  <link rel="preload" href="../Fonts/Scto%20Grotesk%20A%20Trial/SctoGroteskATrial-Regular.otf" as="font" type="font/otf" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <!-- Load gate + intro (as Route 1v3): the page stays covered until the 3D hero has drawn,
+       then the nav and hero labels come in while the model runs its own intro. -->
+  <script>
+    document.documentElement.classList.add('gated');
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('intro');
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; // always open on the immersive hero
+  </script>
+  <script src="dock.js"></script> <!-- floating tuning panel (Return hides / shows it) -->
+</head>
+<body>
+  <!-- Load gate: covers the page until the hero model has rendered (main.js) -->
+  <div class="gate" data-gate role="status" aria-label="Loading">
+    <p class="label-l">Loading</p>
+    <div class="gate__bar"><div class="gate__fill" data-gate-fill></div></div>
+  </div>
+  <!-- Material icons (Figma maps these to Icons.Filled.ArrowDropDown / AutoMirrored.ArrowForward) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z" fill="currentColor"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" fill="currentColor"/></symbol>
+    <!-- Material arrow_downward with a longer stem (top at 0, not 4); the box is shifted 2 up so the glyph stays centred -->
+    <symbol id="i-down" viewBox="0 -2 24 24"><path d="M20 12l-1.41-1.41L13 16.17V0h-2v16.17l-5.58-5.59L4 12l8 8 8-8z" fill="currentColor"/></symbol>
+  </svg>
+
+  <main>
+    <!-- ============ 01 Opener (Figma 304:5031: hero 304:4939 → intro 304:4966) ============
+         Desktop: the stage pins for --pin of scrolling while the full-screen 3D hero closes down
+         into the slanted strip in columns 1–2 (the Manufacturing intro, run backwards). The model
+         stays full size behind a clip; its camera follows the scroll (viewer/hero.json keyframes)
+         so the cabinet ends up framed in the strip. The hero labels fade out and the heading,
+         copy and buttons come in on the beige. -->
+    <section class="opener" data-opener data-scroll-track aria-labelledby="opener-title">
+      <div class="opener__stage">
+        <div class="rules opener__rules" aria-hidden="true"></div>
+        <div class="opener__media" data-opener-media>
+          <!-- Live 3D (viewer/, an embed copy of 3D Test/viewer). main.js swaps in data-fallback if it can't load. -->
+          <iframe class="opener__model" src="viewer/index.html?id=hero&amp;settings=hero.json&amp;scroll=1" data-viewer data-fallback="assets/hero-photo.png" title="Exploded view of a LayerZero power distribution cabinet" tabindex="-1"></iframe>
+        </div>
+
+        <nav class="nav" aria-label="Primary" data-nav>
+          <a class="nav__logo" href="#" aria-label="LayerZero home">
+            <img src="assets/logo.svg" width="145.52" height="17.9861" alt="LayerZero">
+          </a>
+          <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav-menu" data-nav-toggle>
+            <span class="nav__toggle-bars" aria-hidden="true"></span>Menu
+          </button>
+          <div class="nav__right" id="nav-menu">
+            <div class="nav__menu">
+              <a class="nav__item" href="#products">Products<svg aria-hidden="true"><use href="#i-drop"/></svg></a>
+              <a class="nav__item" href="#industries">Solutions<svg aria-hidden="true"><use href="#i-drop"/></svg></a>
+              <a class="nav__item" href="#engineer">Engineer Center</a>
+              <a class="nav__item" href="#proof">Proof</a>
+              <a class="nav__item" href="#">Company<svg aria-hidden="true"><use href="#i-drop"/></svg></a>
+            </div>
+            <a class="btn btn--dark" href="#contact">Talk to an engineer</a>
+          </div>
+        </nav>
+
+        <!-- Hero labels (Figma 285:6688: 304:5032, 304:5097) -->
+        <div class="opener__labels" data-opener-labels>
+          <p class="heading-2xs opener__welcome">Welcome to Layer Zero</p>
+          <p class="label-l opener__scroll">Scroll to explore<svg aria-hidden="true"><use href="#i-down"/></svg></p>
+        </div>
+
+        <!-- Intro (Figma 304:4982, 304:4981, 304:4976) -->
+        <h1 class="heading-xl opener__title" id="opener-title" data-opener-in>Proof, not promises</h1>
+        <div class="opener__side" data-opener-in>
+          <p class="body-m opener__lede">Layer Zero engineers fault-tolerant power distribution for mission-critical data centers, keeping the infrastructure that runs the world online every second of every day.</p>
+          <div class="btn-row">
+            <a class="btn btn--copper" href="#products">Explore systems</a>
+            <a class="btn btn--ghost" href="#contact">Talk to an engineer</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 01 Welcome / Who we are (Figma 304:5002) ============
+         A row of large photos (two columns each). Desktop: the stage pins while the row glides
+         sideways 1:1 with the scroll (main.js "Welcome carousel"); otherwise it's swiped by hand. The two photos are the Figma ones. -->
+    <section class="about ruled" id="about" aria-labelledby="about-title" data-about>
+      <div class="rules" aria-hidden="true"></div>
+      <div class="about__stage">
+      <div class="eyebrow label-l about__eyebrow"><p>01</p><p>Welcome to Layer Zero</p></div>
+      <div class="about__carousel" tabindex="0" aria-label="Photos: Layer Zero production">
+        <div class="about__track">
+          <figure class="about__slide">
+            <img src="assets/about-1.jpg" width="2200" height="1467" alt="Workers in hi-vis vests on the floor of a new production hall">
+            <figcaption class="label-s">Electrical plant production in Aurora, OH</figcaption>
+          </figure>
+          <figure class="about__slide">
+            <img src="assets/about-2.jpg" width="2200" height="1228" alt="Aerial view of blue-clad production buildings at dusk" loading="lazy">
+            <figcaption class="label-s">Electrical plant production in Aurora, OH</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="rail about__foot">
+        <h2 class="heading-2xs about__title" id="about-title">Who we are</h2>
+        <p class="body-m about__body">Behind every LayerZero unit is a team of engineers, electricians and craftspeople who take uptime personally. We’re a Northeast Ohio company built on Midwestern manufacturing know-how, and we still answer the phone when a customer needs us.</p>
+      </div>
+      </div>
+    </section>
+
+    <!-- ============ 02 What we make (Figma 194:19501) ============ -->
+    <section class="products" id="products" aria-labelledby="products-title">
+      <div class="products__header">
+        <div class="eyebrow label-l"><p>02</p><p class="eyebrow__accent">What we make</p></div>
+        <h2 class="heading-l products__title" id="products-title">Four families. One job: <br>keep critical loads online.</h2>
+        <a class="link-arrow products__all" href="#">All Products<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
+
+      <div class="products__list ruled">
+        <div class="rules" data-rules-reveal aria-hidden="true"></div>
+
+        <!-- Products (Figma 285:4311). Each shows a live 3D model (viewer/, an embed copy of
+             3D Test/viewer) that steps through four views on a timer; the menu under it picks
+             one directly. The still render underneath is the placeholder until the model is
+             up, and the fallback if WebGL or the model fails. Models are stand-ins: the
+             RDP-ARM-600 for the STS and PDU, the RDP-ARM-800 for the RPP. -->
+
+        <!-- Product 1: wide 3D across columns 2–3; view menu + copy below -->
+        <article class="product product--wide" data-product>
+          <div class="product__info">
+            <p class="label-s product__type">eSTS</p>
+            <h3 class="heading-3xs product__name">Static Transfer Switches</h3>
+            <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
+          </div>
+          <div class="product__media">
+            <iframe class="product__model" data-src="viewer/index.html?id=sts&amp;settings=product-rdp600.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero static transfer switch cabinet, interactive 3D view" tabindex="-1"></iframe>
+          </div>
+          <div class="views label-s" role="group" aria-label="Model view" data-views>
+            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>
+            <button type="button" class="views__item" data-view="1" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective view</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front view</button>
+            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Expanded</button>
+          </div>
+          <div class="product__text">
+            <p class="body-m">Automatic source transfer for critical loads, <br>with waveform evidence for every event.</p>
+            <div class="product__specs">
+              <p class="label-s specs__title">Product specs</p>
+              <dl class="specs">
+                <div class="specs__row"><dt>Rating</dt><dd>250–4000 A</dd></div>
+                <div class="specs__row"><dt>Poles</dt><dd>3- or 4-pole</dd></div>
+                <div class="specs__row"><dt>Voltage</dt><dd>120/208–480 V</dd></div>
+                <div class="specs__row"><dt>Models</dt><dd>17 · 2-source</dd></div>
+              </dl>
+            </div>
+          </div>
+        </article>
+
+        <!-- Product 2 (copy duplicated from product 1 in Figma) -->
+        <article class="product" data-product>
+          <div class="product__info">
+            <p class="label-s product__type">ePODs</p>
+            <h3 class="heading-3xs product__name">Power distribution units</h3>
+            <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
+          </div>
+          <div class="product__media">
+            <iframe class="product__model" data-src="viewer/index.html?id=pdu&amp;settings=product-rdp600.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero power distribution unit, interactive 3D view" tabindex="-1"></iframe>
+          </div>
+          <div class="views label-s" role="group" aria-label="Model view" data-views>
+            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>
+            <button type="button" class="views__item" data-view="1" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective view</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front view</button>
+            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Expanded</button>
+          </div>
+          <div class="product__text">
+            <p class="body-m">Automatic source transfer for critical loads, <br>with waveform evidence for every event.</p>
+            <div class="product__specs">
+              <p class="label-s specs__title">Product specs</p>
+              <dl class="specs">
+                <div class="specs__row"><dt>Rating</dt><dd>250–4000 A</dd></div>
+                <div class="specs__row"><dt>Poles</dt><dd>3- or 4-pole</dd></div>
+                <div class="specs__row"><dt>Voltage</dt><dd>120/208–480 V</dd></div>
+                <div class="specs__row"><dt>Models</dt><dd>17 · 2-source</dd></div>
+              </dl>
+            </div>
+          </div>
+        </article>
+
+        <!-- Product 3 -->
+        <article class="product" data-product>
+          <div class="product__info">
+            <p class="label-s product__type">ePODs</p>
+            <h3 class="heading-3xs product__name">Remote power panels</h3>
+            <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
+          </div>
+          <div class="product__media">
+            <iframe class="product__model" data-src="viewer/index.html?id=rpp&amp;model=rdp800&amp;settings=product-rdp800.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero remote power panel, interactive 3D view" tabindex="-1"></iframe>
+          </div>
+          <div class="views label-s" role="group" aria-label="Model view" data-views>
+            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>
+            <button type="button" class="views__item" data-view="1" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective view</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front view</button>
+            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Expanded</button>
+          </div>
+          <div class="product__text">
+            <p class="body-m">Rack-adjacent distribution with monitoring built in. Fanless and convection-cooled.</p>
+            <div class="product__specs">
+              <p class="label-s specs__title">Product specs</p>
+              <dl class="specs">
+                <div class="specs__row"><dt>Rating</dt><dd>250–4000 A</dd></div>
+                <div class="specs__row"><dt>Poles</dt><dd>3- or 4-pole</dd></div>
+                <div class="specs__row"><dt>Voltage</dt><dd>120/208–480 V</dd></div>
+                <div class="specs__row"><dt>Models</dt><dd>17 · 2-source</dd></div>
+              </dl>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============ 03 Manufacturing & capacity: intro (Figma storyboard 300:4934) ============ -->
+    <!-- Pins while the slanted aerial strip widens to the full frame (main.js "03 intro"); the heading holds, then the page scrolls on. -->
+    <section class="ohio" id="manufacturing" aria-labelledby="ohio-title" data-ohio>
+      <div class="ohio__stage ruled">
+        <div class="rules" aria-hidden="true"></div>
+        <div class="ohio__side">
+          <p class="body-m ohio__lede">From copper fabrication to final test, every LayerZero system is designed, built and tested in Aurora and Streetsboro, Ohio. A 120,000 sq ft addition at Philipp Parkway adds capacity as AI demand grows.</p>
+          <div class="btn-row">
+            <a class="btn btn--copper" href="#">See how it’s made</a>
+            <a class="btn btn--light" href="#">Check lead times</a>
+          </div>
+        </div>
+        <div class="ohio__box" data-ohio-box>
+          <div class="ohio__slash" data-ohio-slash>
+            <img class="ohio__photo" src="assets/factory.png" width="2560" height="1918" alt="Aerial view of the LayerZero campus in Aurora, Ohio" data-ohio-photo>
+          </div>
+          <!-- The page's column rules, drawn light on the photo (clipped to it); laid out at stage size by main.js -->
+          <div class="ohio__grid" aria-hidden="true" data-ohio-grid><div class="rules"></div></div>
+        </div>
+        <div class="ohio__head">
+          <div class="eyebrow label-l"><p>03</p><p>Manufacturing &amp; capacity</p></div>
+          <h2 class="heading-xl ohio__title" id="ohio-title">Built in Northeast Ohio. Under our own roofs<span class="ohio__dot">.</span></h2>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 03 Manufacturing & capacity: rows (Figma 300:4893) ============ -->
+    <!-- Route 3's section-4 sequence (main.js "Who it's for" pin): the rows play in one pinned frame; the
+         current photo narrows to 4 columns and fades as the next widens to 6. -->
+    <section class="industries ruled" aria-label="How LayerZero builds">
+      <div class="rules" aria-hidden="true"></div>
+      <div class="industries__pin">
+      <div class="rail industries__rail">
+        <article class="industry industry--wide">
+          <figure class="industry__media">
+            <img src="assets/news-1.png" alt="Technician inspecting a copper part" style="--pos: 50% 35.6%">
+            <figcaption class="label-s industry__tag">Copper inspection · Aurora, Ohio</figcaption>
+          </figure>
+          <div class="industry__text">
+            <h3 class="heading-2xs">Made here, start to finish.</h3>
+            <p class="body-m">We build every system ourselves in Ohio: laser-cut steel, robotically welded frames, CNC-machined parts. Design changes go straight into production.</p>
+            <a class="btn btn--copper" href="#">Explore</a>
+          </div>
+        </article>
+        <article class="industry">
+          <figure class="industry__media">
+            <img src="assets/mfg-floor.jpg" alt="Open production floor with workers in hi-vis vests" loading="lazy">
+            <figcaption class="label-s industry__tag">Production floor · Aurora, Ohio</figcaption>
+          </figure>
+          <div class="industry__text">
+            <h3 class="heading-2xs">Room to grow with AI demand.</h3>
+            <p class="body-m">Our 120,000 sq ft Philipp Parkway addition broke ground in October 2025 and topped out in June 2026, adding capacity as data center demand grows.</p>
+            <a class="btn btn--copper" href="#">Explore</a>
+          </div>
+        </article>
+        <article class="industry industry--wide">
+          <figure class="industry__media">
+            <img src="assets/mfg-test.jpg" alt="Two engineers in hard hats testing switchgear" loading="lazy">
+            <figcaption class="label-s industry__tag">System test · Aurora, Ohio</figcaption>
+          </figure>
+          <div class="industry__text">
+            <h3 class="heading-2xs">Tested before it ships.</h3>
+            <p class="body-m">Every LayerZero product, including its circuit breakers and transformers, is 100% tested before shipment, on electrical test equipment running our own test software.</p>
+            <a class="btn btn--copper" href="#">Explore</a>
+          </div>
+        </article>
+        <article class="industry">
+          <figure class="industry__media">
+            <img src="assets/mfg-assembly.jpg" alt="Technician assembling a system" loading="lazy">
+            <figcaption class="label-s industry__tag">Assembly · Aurora, Ohio</figcaption>
+          </figure>
+          <div class="industry__text">
+            <h3 class="heading-2xs">Built by owners.</h3>
+            <p class="body-m">More than 400 Northeast Ohio employees build LayerZero systems. Through Progress Pays, our employee ownership program, they share in the long-term value they help create.</p>
+            <a class="btn btn--copper" href="#">Explore</a>
+          </div>
+        </article>
+      </div>
+      </div>
+    </section>
+
+    <!-- ============ 04 Proof strip (Figma 288:7230) ============
+         Four stats in a 2 × 2 grid across columns 2–3, each under an illustration
+         drawn by main.js (ported from the "LayerZero illustrations" artifact):
+         a 2001–2026 timeline, a 0–20 ms transfer dial, a 1 s → 10 µs time-scale
+         zoom, and an installations globe. Each plays when its cell scrolls into
+         view, resets once it's off screen, and replays on hover. -->
+    <section class="proof ruled" id="proof" aria-labelledby="proof-label">
+      <div class="rules" aria-hidden="true"></div>
+      <div class="rail proof__grid">
+        <div class="eyebrow label-l proof__eyebrow" id="proof-label"><p>04</p><p class="eyebrow__accent">Proof</p></div>
+
+        <div class="proof__cell proof__cell--timeline" data-proof="timeline">
+          <div class="proof__art">
+            <svg viewBox="532 72 334 258" width="334" height="258" role="img" aria-label="Timeline rising from 2001 (founding) through 2011 (product line expansion) and 2019 (breakthrough STS technology) to 2026 (manufacturing scale-up)">
+              <g data-part="planes"></g>
+              <g data-part="arcs" fill="none" stroke="currentColor"></g>
+              <path data-part="line" fill="none" stroke="currentColor"/>
+              <path data-part="head" fill="none" stroke="currentColor" stroke-linejoin="round"/>
+              <g data-part="nodes" class="pa-copper"></g>
+              <g data-part="labels" class="pa-label"></g>
+            </svg>
+          </div>
+          <div class="stat">
+            <p class="stat__figure"><span class="stat__num">25</span><span class="stat__unit">yrs</span></p>
+            <p class="body-m stat__desc">Engineering critical power since April 4, 2001</p>
+          </div>
+        </div>
+
+        <div class="proof__cell proof__cell--dial" data-proof="dial">
+          <div class="proof__art">
+            <svg viewBox="34 84 612 262" width="368.7" height="157.8" role="img" aria-label="Half dial from 0 to 20 milliseconds with the first 4 milliseconds shaded, and a dotted line at one 60 Hz cycle (16.7 ms)">
+              <path data-part="band" class="pa-fill" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path data-part="wedge" class="pa-copper"/>
+              <g data-part="ticks" stroke="currentColor" stroke-width="1.2"></g>
+              <line data-part="cycle" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1.5 4" stroke-linecap="round"/>
+              <line data-part="needle" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <line x1="40" y1="340" x2="640" y2="340" stroke="currentColor" stroke-width="1.5"/>
+              <path data-part="hub" fill="currentColor"/>
+              <g data-part="labels" class="pa-label" style="font-size:16.6px" text-anchor="middle"></g>
+            </svg>
+          </div>
+          <div class="stat">
+            <p class="stat__figure"><span class="stat__num">&lt;4</span><span class="stat__unit">ms</span></p>
+            <p class="body-m stat__desc">Source transfer on the 4-pole eSTS line</p>
+          </div>
+        </div>
+
+        <div class="proof__cell proof__cell--zoom" data-proof="zoom">
+          <div class="proof__art">
+            <svg viewBox="528 728 316 256" width="316" height="256" role="img" aria-label="Zoom from one second (60 cycles) to one 16.7 ms cycle, to a roughly 4 ms transfer, to a single 10 microsecond tick">
+              <g data-part="funnels"></g>
+              <g data-part="bars"></g>
+            </svg>
+          </div>
+          <div class="stat">
+            <!-- µ is the micro sign (U+00B5), kept out of text-transform: uppercasing it gives a Greek capital M -->
+            <p class="stat__figure"><span class="stat__num">10</span><span class="stat__unit stat__unit--as-is">µS</span></p>
+            <p class="body-m stat__desc">Time-stamp resolution on every transfer event</p>
+          </div>
+        </div>
+
+        <div class="proof__cell proof__cell--globe" data-proof="globe">
+          <div class="proof__art">
+            <svg viewBox="42 82 576 576" width="284" height="284" role="img" aria-label="Globe turning to North America, with marks in the 13 US states where LayerZero systems are installed">
+              <defs><clipPath id="proof-disc"><circle cx="330" cy="370" r="285"/></clipPath></defs>
+              <g clip-path="url(#proof-disc)">
+                <path data-part="land" class="pa-fill" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                <g data-part="marks" class="pa-copper"></g>
+              </g>
+              <circle cx="330" cy="370" r="285" fill="none" stroke="currentColor" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="stat">
+            <p class="stat__figure"><span class="stat__num">1000</span><span class="stat__unit">s</span></p>
+            <p class="body-m stat__desc">Of units installed worldwide</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 05 Industries, dark (Figma 285:5377) ============ -->
+    <section class="sectors ruled ruled--dark" id="sectors" aria-labelledby="sectors-title">
+      <div class="rules" aria-hidden="true"></div>
+      <div class="rail sectors__grid" data-sectors>
+        <div class="sectors__intro">
+          <div class="eyebrow label-l"><p>05</p><p>Industries</p></div>
+          <h2 class="heading-s sectors__title" id="sectors-title">We know the load isn’t the only thing riding on this.</h2>
+          <p class="body-m">From copper fabrication to final test, every LayerZero system is designed, built and tested in Aurora and Streetsboro, Ohio. A 120,000 sq ft addition at Philipp Parkway adds capacity as AI demand grows.</p>
+        </div>
+        <div class="sectors__media">
+          <img class="is-on" src="assets/industry-ai.png" width="1364" height="1705" alt="Rows of white server racks in a data hall">
+          <img src="assets/industry-hyperscale.png" width="2560" height="1707" alt="Interior of a large data hall under construction" loading="lazy">
+          <img src="assets/industry-enterprise.png" width="2560" height="1812" alt="Exterior of a data center with overhead cable trays" loading="lazy">
+          <img src="assets/industry-critical.png" width="1024" height="682" alt="Clinician reviewing brain scans on a wall display" loading="lazy">
+        </div>
+        <div class="sectors__side">
+          <!-- Figma's first item reads "Open Doors" (left over from the product menu); it's the AI photo above. -->
+          <div class="views views--dark label-s sectors__views" data-sector-views>
+            <button class="views__item" type="button" aria-pressed="true"><span class="views__mark"><span class="views__fill"></span></span>AI &amp; high-density</button>
+            <button class="views__item" type="button" aria-pressed="false"><span class="views__mark"><span class="views__fill"></span></span>Hyperscale &amp; colo</button>
+            <button class="views__item" type="button" aria-pressed="false"><span class="views__mark"><span class="views__fill"></span></span>Enterprise</button>
+            <button class="views__item" type="button" aria-pressed="false"><span class="views__mark"><span class="views__fill"></span></span>Critical facilities</button>
+          </div>
+          <div class="btn-row sectors__ctas">
+            <a class="btn btn--copper btn--on-dark" href="#">See how it’s made</a>
+            <a class="btn btn--ghost btn--on-dark" href="#">Check lead times</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 06 Engineer Center (Figma 282:1805) ============ -->
+    <section class="engineer ruled ruled--dark" id="engineer" aria-labelledby="engineer-title">
+      <div class="rules" aria-hidden="true"></div>
+      <div class="rail engineer__grid">
+        <div class="engineer__head">
+          <div class="eyebrow label-l"><p>06</p><p>Engineer Center</p></div>
+          <h2 class="heading-l" id="engineer-title">Engineer Center</h2>
+          <p class="body-l engineer__lede">Guides, spec sheets and drawings for the people who specify critical power.</p>
+          <a class="link-arrow engineer__cta" href="#">Visit Engineer Center<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+        <!-- All cards carry the same placeholder copy in Figma. -->
+        <div class="engineer__carousel" data-carousel data-scrub>
+        <div class="engineer__cards" data-track>
+          <a class="guide" href="#">
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+            <span class="guide__body">
+              <span class="guide__text">
+                <span class="label-s">Guide · [~8 min read]</span>
+                <span class="guide__copy">
+                  <span class="body-l guide__title">Transformer inrush downstream of an STS</span>
+                  <span class="body-s">What causes it, what it does to upstream breakers, and how Dynamic Phase Compensation mitigates it.</span>
+                </span>
+              </span>
+              <span class="link-arrow">Read the guide<svg aria-hidden="true"><use href="#i-arrow"/></svg></span>
+            </span>
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+          </a>
+          <a class="guide" href="#">
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+            <span class="guide__body">
+              <span class="guide__text">
+                <span class="label-s">Guide · [~8 min read]</span>
+                <span class="guide__copy">
+                  <span class="body-l guide__title">Transformer inrush downstream of an STS</span>
+                  <span class="body-s">What causes it, what it does to upstream breakers, and how Dynamic Phase Compensation mitigates it.</span>
+                </span>
+              </span>
+              <span class="link-arrow">Read the guide<svg aria-hidden="true"><use href="#i-arrow"/></svg></span>
+            </span>
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+          </a>
+          <a class="guide" href="#">
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+            <span class="guide__body">
+              <span class="guide__text">
+                <span class="label-s">Guide · [~8 min read]</span>
+                <span class="guide__copy">
+                  <span class="body-l guide__title">Transformer inrush downstream of an STS</span>
+                  <span class="body-s">What causes it, what it does to upstream breakers, and how Dynamic Phase Compensation mitigates it.</span>
+                </span>
+              </span>
+              <span class="link-arrow">Read the guide<svg aria-hidden="true"><use href="#i-arrow"/></svg></span>
+            </span>
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+          </a>
+          <a class="guide" href="#">
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+            <span class="guide__body">
+              <span class="guide__text">
+                <span class="label-s">Guide · [~8 min read]</span>
+                <span class="guide__copy">
+                  <span class="body-l guide__title">Transformer inrush downstream of an STS</span>
+                  <span class="body-s">What causes it, what it does to upstream breakers, and how Dynamic Phase Compensation mitigates it.</span>
+                </span>
+              </span>
+              <span class="link-arrow">Read the guide<svg aria-hidden="true"><use href="#i-arrow"/></svg></span>
+            </span>
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+          </a>
+          <a class="guide" href="#">
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+            <span class="guide__body">
+              <span class="guide__text">
+                <span class="label-s">Guide · [~8 min read]</span>
+                <span class="guide__copy">
+                  <span class="body-l guide__title">Transformer inrush downstream of an STS</span>
+                  <span class="body-s">What causes it, what it does to upstream breakers, and how Dynamic Phase Compensation mitigates it.</span>
+                </span>
+              </span>
+              <span class="link-arrow">Read the guide<svg aria-hidden="true"><use href="#i-arrow"/></svg></span>
+            </span>
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+          </a>
+          <a class="guide" href="#">
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+            <span class="guide__body">
+              <span class="guide__text">
+                <span class="label-s">Guide · [~8 min read]</span>
+                <span class="guide__copy">
+                  <span class="body-l guide__title">Transformer inrush downstream of an STS</span>
+                  <span class="body-s">What causes it, what it does to upstream breakers, and how Dynamic Phase Compensation mitigates it.</span>
+                </span>
+              </span>
+              <span class="link-arrow">Read the guide<svg aria-hidden="true"><use href="#i-arrow"/></svg></span>
+            </span>
+            <span class="guide__corners" aria-hidden="true"><i></i><i></i></span>
+          </a>
+        </div>
+        <div class="news__controls engineer__controls">
+          <img src="assets/progress.svg" width="81" height="35.0586" alt="">
+          <div class="news__arrows">
+            <button class="news__arrow" type="button" aria-label="Previous guides" data-prev><img src="assets/chevron-a.svg" width="24" height="24" alt=""></button>
+            <button class="news__arrow" type="button" aria-label="Next guides" data-next><img src="assets/chevron-b.svg" width="24" height="24" alt=""></button>
+          </div>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 06 Manufacturing & capacity (Figma 194:20040) ============ -->
+    <section class="mfg ruled ruled--dark" hidden data-parked aria-labelledby="mfg-title">
+      <div class="rules" aria-hidden="true"></div>
+      <div class="rail mfg__grid">
+        <div class="mfg__intro">
+          <div class="eyebrow label-l"><p>06</p><p class="eyebrow__accent">Manufacturing &amp; capacity</p></div>
+          <h2 class="heading-s mfg__title" id="mfg-title">Built in Northeast Ohio. Under our own roofs.</h2>
+          <p class="body-m">From copper fabrication to final test, every LayerZero system is designed, built and tested in Aurora and Streetsboro, Ohio. A 120,000 sq ft addition at Philipp Parkway adds capacity as AI demand grows.</p>
+        </div>
+        <img class="mfg__photo" src="assets/factory.png" width="2560" height="1918" alt="Aerial view of a large industrial campus" loading="lazy">
+        <div class="mfg__details">
+          <dl class="specs specs--dark">
+            <div class="specs__row"><dt>People</dt><dd>400+ employees</dd></div>
+            <div class="specs__row"><dt>Facilities</dt><dd>Aurora HQ · Aurora assembly &amp; test · Streetsboro</dd></div>
+            <div class="specs__row"><dt>Expansion</dt><dd>+120,000 sq ft, Philipp Parkway</dd></div>
+            <div class="specs__row"><dt>Lead times</dt><dd>17 · 2-source</dd></div>
+          </dl>
+          <div class="btn-row mfg__ctas">
+            <a class="btn btn--copper btn--on-dark" href="#">See how it’s made</a>
+            <a class="btn btn--ghost btn--on-dark" href="#">Check lead times</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 07 Latest news (Figma 194:20074) ============ -->
+    <section class="news ruled ruled--dark" aria-labelledby="news-title">
+      <div class="rules" aria-hidden="true"></div>
+      <div class="rail news__content" data-carousel>
+        <div class="news__header">
+          <div class="news__heading">
+            <div class="eyebrow label-l"><p>07</p><p>Latest news</p></div>
+            <h2 class="heading-s" id="news-title">What’s next for critical power?</h2>
+          </div>
+          <a class="btn btn--copper" href="#">All  news</a>
+        </div>
+
+        <div class="news__track" data-track>
+          <article class="story">
+            <img class="story__img" src="assets/news-1.png" alt="Technician working on a copper bus bar" loading="lazy">
+            <div class="story__body">
+              <div class="story__text">
+                <p class="label-s story__meta">Apr 4, 2026 · Company</p>
+                <h3 class="body-l story__title">Celebrating 25 years of innovation at LayerZero Power Systems</h3>
+              </div>
+              <a class="link-arrow" href="#">Read more<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+          </article>
+          <article class="story">
+            <img class="story__img" src="assets/factory.png" alt="Aerial view of an industrial campus" loading="lazy">
+            <div class="story__body">
+              <div class="story__text">
+                <p class="label-s story__meta">Feb 11, 2026 · People</p>
+                <h3 class="body-l story__title">LayerZero launches “Progress Pays” employee ownership program for 400+ Northeast Ohio employees</h3>
+              </div>
+              <a class="link-arrow" href="#">Read more<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+          </article>
+          <article class="story">
+            <img class="story__img" src="assets/industry-hyperscale.png" alt="Interior of a data center under construction" loading="lazy">
+            <div class="story__body">
+              <div class="story__text">
+                <p class="label-s story__meta">Jan 27, 2026 · Leadership</p>
+                <h3 class="body-l story__title">LayerZero appoints Patrick Taylor as CEO and Rich Cochran as CFO</h3>
+              </div>
+              <a class="link-arrow" href="#">Read more<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+          </article>
+          <!-- Duplicate of story 3 in Figma -->
+          <article class="story">
+            <img class="story__img" src="assets/industry-hyperscale.png" alt="Interior of a data center under construction" loading="lazy">
+            <div class="story__body">
+              <div class="story__text">
+                <p class="label-s story__meta">Jan 27, 2026 · Leadership</p>
+                <h3 class="body-l story__title">LayerZero appoints Patrick Taylor as CEO and Rich Cochran as CFO</h3>
+              </div>
+              <a class="link-arrow" href="#">Read more<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+          </article>
+        </div>
+
+        <div class="news__controls">
+          <img src="assets/progress.svg" width="81" height="35.0586" alt="">
+          <div class="news__arrows">
+            <button class="news__arrow" type="button" aria-label="Previous stories" data-prev><img src="assets/chevron-a.svg" width="24" height="24" alt=""></button>
+            <button class="news__arrow" type="button" aria-label="Next stories" data-next><img src="assets/chevron-b.svg" width="24" height="24" alt=""></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 08 Talk to an engineer (Figma storyboard 300:3954; frames 300:4091 → 300:4310 → 300:4166) ============ -->
+    <!-- Pins while the LZ mark shrinks from a photo window to the small black logo (main.js "Contact").
+         The logo keeps its top-right corner fixed and only scales; the crosshair rides its top-left corner. -->
+    <section class="contact contact--dark" id="contact" aria-labelledby="contact-title" data-contact>
+      <div class="contact__stage">
+        <div class="contact__frame">
+          <svg class="contact__logo" viewBox="0 0 432.642 255.314" aria-hidden="true" data-contact-logo>
+            <defs><clipPath id="contact-lz"><path d="M47.6113 170.439L0 255.314V0H47.6113V170.439Z"/><path d="M423.671 84.8747L222.876 217.707V218.397H432.642V255.314H218.391V220.79L166.122 255.314H0L56.2365 218.397H218.391V170.439L419.186 37.6071V36.9171H223.221V0H423.671V84.8747Z"/></clipPath></defs>
+            <g clip-path="url(#contact-lz)">
+              <rect width="432.642" height="255.314" fill="#0b0b0b"/>
+              <image href="assets/contact-engineer.jpg" x="0" y="-126.9" width="865.3" height="568.7" preserveAspectRatio="xMidYMid slice"/>
+            </g>
+            <g class="contact__ink"><path d="M47.6113 170.439L0 255.314V0H47.6113V170.439Z"/><path d="M423.671 84.8747L222.876 217.707V218.397H432.642V255.314H218.391V220.79L166.122 255.314H0L56.2365 218.397H218.391V170.439L419.186 37.6071V36.9171H223.221V0H423.671V84.8747Z"/></g>
+          </svg>
+          <div class="contact__dots" aria-hidden="true"></div>
+          <i class="contact__vrule" data-rule="b" aria-hidden="true"></i>
+          <div class="contact__hrule" aria-hidden="true">
+            <div class="contact__corner"><img src="assets/hero-crosshair.svg" width="25.0124" height="25.0124" alt=""></div>
+          </div>
+          <div class="eyebrow label-l contact__eyebrow"><p>08</p><p>Get in touch</p></div>
+          <h2 class="contact__title" id="contact-title">Talk to an engineer.</h2>
+          <p class="contact__lede">Tell us about your load, your sources and your site. We’ll help you specify the right system.</p>
+          <div class="btn-row contact__ctas">
+            <a class="btn btn--copper" href="#">See how it’s made</a>
+            <a class="btn btn--light" href="#">Check lead times</a>
+          </div>
+        </div>
+        <!-- Outer column rules: placed like .rules in the sections above (3.75% / 3.6576% of the page width), not on the fitted frame -->
+        <i class="contact__edge contact__edge--l" aria-hidden="true"></i>
+        <i class="contact__edge contact__edge--r" aria-hidden="true"></i>
+        <!-- 2nd grid rule: appears (and stays) as the LZ's tracking rule passes it -->
+        <i class="contact__edge contact__edge--m" aria-hidden="true" data-grid-copy></i>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ Footer (Figma 194:20450) ============ -->
+  <footer class="footer">
+    <div class="footer__bloom" aria-hidden="true"></div>
+    <div class="footer__content">
+      <div class="footer__cols">
+        <div class="footer__col footer__col--company">
+          <p class="footer__brand">LayerZero</p>
+          <address class="footer__address">1500 Danner Drive<br>Aurora, OH 44202<br>Sales (440) 399-9000<br>24/7 Service 1-844-855-LZPS</address>
+        </div>
+        <nav class="footer__col" aria-label="Products">
+          <p class="footer__heading">PRODUCTS</p>
+          <a href="#">All products</a>
+          <a href="#">Static transfer switches</a>
+          <a href="#">Power distribution</a>
+        </nav>
+        <nav class="footer__col" aria-label="Company">
+          <p class="footer__heading">COMPANY</p>
+          <a href="#">About</a>
+          <a href="#">Industries</a>
+          <a href="#">Careers</a>
+          <a href="#">News</a>
+        </nav>
+        <nav class="footer__col" aria-label="Support">
+          <p class="footer__heading">SUPPORT</p>
+          <a href="#">Service &amp; support</a>
+          <a href="#">Contact</a>
+        </nav>
+      </div>
+      <div class="footer__space"></div>
+      <img class="footer__logo" src="assets/footer-logo.svg" width="1312" height="155.472" alt="LayerZero">
+      <div class="footer__legal">
+        <p>© 2026 LayerZero Power Systems, LLC</p>
+        <p>[Social icons] · Privacy · Terms</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="main.js"></script>
+</body>
+</html>

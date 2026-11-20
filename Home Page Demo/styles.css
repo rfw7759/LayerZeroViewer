@@ -1,0 +1,1110 @@
+/* ==========================================================================
+   LayerZero — Home, Route 3
+   Built from Figma file zREBFAf4d4vkTGriJQxrAw, frame 194:19470 (1440 wide).
+
+   Breakpoints
+     ≥ 1024px  desktop  — Figma layout, fluid between 1024 and wide
+     768–1023  tablet   — column-rule system off, sections stack
+     < 768px   mobile   — single column
+
+   Column rules
+     Most sections share four thin vertical rules at x = 54 / 498.4 / 942.9 /
+     1387.3 (of 1440): a "rail" inset 3.75% left / 3.6576% right, split into
+     three equal columns. `.rail` is that grid for content, `.rules` paints the
+     lines. Content sits 10px inside a column edge unless noted.
+   ========================================================================== */
+
+/* ---- Brand fonts (self-hosted from ../Fonts) -----------------------------
+   Power Grotesk + Scto Grotesk are trial builds — swap in licensed files before launch. */
+@font-face {
+  font-family: "Power Grotesk"; font-weight: 400; font-display: swap;
+  src: url("../Fonts/PowerGroteskTrial-OTF/PowerGroteskTrial-Regular.otf") format("opentype");
+}
+@font-face {
+  font-family: "Power Grotesk"; font-weight: 500; font-display: swap;
+  src: url("../Fonts/PowerGroteskTrial-OTF/PowerGroteskTrial-Medium.otf") format("opentype");
+}
+@font-face {
+  font-family: "Scto Grotesk A"; font-weight: 400; font-display: swap;
+  src: url("../Fonts/Scto%20Grotesk%20A%20Trial/SctoGroteskATrial-Regular.otf") format("opentype");
+}
+@font-face {
+  font-family: "Scto Grotesk A"; font-weight: 500; font-display: swap;
+  src: url("../Fonts/Scto%20Grotesk%20A%20Trial/SctoGroteskATrial-Medium.otf") format("opentype");
+}
+@font-face {
+  font-family: "Spline Sans Mono"; font-weight: 300 700; font-display: swap; /* variable */
+  src: url("../Fonts/Spline_Sans_Mono/SplineSansMono-VariableFont_wght.ttf") format("truetype");
+}
+
+/* ---- Tokens (from Figma variables) -------------------------------------- */
+:root {
+  --lz-copper: #d3633d;
+  --lz-beige: #f1efeb;
+  --neutral-1000: #000;
+  --neutral-700: #4b4b4b;
+  --neutral-300: #afafaf;
+  --neutral-white: #fff;
+  --neutral-off-white: #f8f8f8;
+  --black-85: rgba(0, 0, 0, 0.85);
+  --black-75: rgba(0, 0, 0, 0.75);
+  --black-65: rgba(0, 0, 0, 0.65);
+  --black-25: rgba(0, 0, 0, 0.25);
+  --black-15: rgba(0, 0, 0, 0.15);
+  --black-05: rgba(0, 0, 0, 0.05);
+  --dark: #161616;        /* rendered value of the dark sections (black-85 frames) */
+  --proof-grey: #d6d6d6;
+
+  --space-s: 8px;
+  --space-m: 12px;
+  --space-l: 16px;
+  --space-xl: 20px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+  --space-5xl: 48px;
+
+  --font-display: "Power Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Scto Grotesk A", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Type scale — desktop values are the Figma text styles exactly.
+     Stepped down (not fluid) at the tablet + mobile breakpoints below. */
+  --fs-heading-xl: 88px;   /* Heading/XL */
+  --fs-heading-l: 64px;    /* Heading/L  */
+  --fs-heading-m: 56px;    /* Heading/M  */
+  --fs-heading-s: 48px;    /* Heading/S  */
+  --fs-heading-2xs: 42px;  /* industry titles (42 / Medium, no style) */
+  --fs-heading-3xs: 36px;  /* product names (36 / Medium, no style) */
+  --fs-body-l: 24px;       /* Body/L */
+  --fs-body-m: 20px;       /* Body/M */
+  --fs-body-s: 14px;       /* Body/S */
+  --fs-label-l: 14px;      /* Label/L */
+  --fs-label-s: 10px;      /* Label/S */
+  --fs-numeral-s: 96px;    /* Numeral/S */
+  --fs-numeral-xl: 160px;  /* Numeral/XL (proof stats) */
+
+  --gutter: clamp(20px, 4.444vw, 64px);  /* 64 @ 1440 */
+
+  /* Column-rule rail (54 / 52.67 of 1440) */
+  --rail-l: 3.75%;
+  --rail-r: 3.6576%;
+  --col-pad: 10px;
+  --rule-color: rgba(0, 0, 0, 0.2);  /* 0.5px @ 35% in Figma, drawn as 1px */
+}
+
+/* ---- Base --------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+/* Slashed zeros everywhere (only the mono face, Spline Sans Mono, has the glyph). Set on every
+   element with !important because the `font:` shorthand in the type styles resets it otherwise. */
+*, *::before, *::after { font-feature-settings: "zero" 1 !important; }
+html, body { margin: 0; }
+body {
+  background: var(--neutral-white);
+  color: var(--neutral-1000);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+p, h1, h2, h3, ul, dl, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
+a { color: inherit; }
+img { display: block; max-width: 100%; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+address { font-style: normal; }
+
+/* ---- Type styles -------------------------------------------------------- */
+/* Letter-spacing in em = the Figma % values (Label/L −1%, Body −2%, Body/L −5%, Heading −1%, Numeral −6%). */
+.label-l { font: 400 var(--fs-label-l)/1 var(--font-mono); letter-spacing: -0.01em; text-transform: uppercase; }
+.label-s { font: 400 var(--fs-label-s)/1.3 var(--font-mono); text-transform: uppercase; }
+.body-s  { font: 400 var(--fs-body-s)/1.4 var(--font-body); letter-spacing: -0.02em; }
+.body-m  { font: 400 var(--fs-body-m)/1.4 var(--font-body); letter-spacing: -0.02em; }
+.body-l  { font: 400 var(--fs-body-l)/1.2 var(--font-body); letter-spacing: -0.05em; }
+.heading-xl, .heading-l, .heading-m, .heading-s, .heading-2xs, .heading-3xs {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+.heading-xl  { font-size: var(--fs-heading-xl); }
+.heading-l   { font-size: var(--fs-heading-l); }
+.heading-m   { font-size: var(--fs-heading-m); }
+.heading-s   { font-size: var(--fs-heading-s); }
+.heading-2xs { font-size: var(--fs-heading-2xs); }
+.heading-3xs { font-size: var(--fs-heading-3xs); }
+
+.eyebrow { display: flex; gap: var(--space-xl); align-items: flex-start; white-space: nowrap; }
+.eyebrow__accent { color: var(--lz-copper); }
+
+/* ---- Buttons & links ---------------------------------------------------- */
+.btn-row { display: flex; flex-wrap: wrap; gap: var(--space-m); align-items: center; }
+.btn {
+  display: inline-flex; align-items: center;
+  padding: 8px 16px;
+  font: 400 14px/1.4 var(--font-body); letter-spacing: -0.28px;
+  white-space: pre; text-decoration: none; color: var(--neutral-1000);
+  transition: filter .15s ease; /* no background-color transition: inside size containers it replays from transparent on load */
+}
+.btn--copper { background: var(--lz-copper); }
+.btn--ghost  { background: var(--black-15); }
+.btn--dark   { background: var(--black-75); color: var(--neutral-white); }
+.btn--light  { background: var(--neutral-off-white); }
+.btn--on-dark { color: var(--neutral-white); }
+.btn:hover   { filter: brightness(0.92); }
+.btn--ghost.btn--on-dark:hover { background: rgba(255, 255, 255, 0.08); filter: none; }
+
+.link-arrow {
+  display: inline-flex; align-items: center; gap: var(--space-s);
+  font: 500 14px/1.4 var(--font-body); letter-spacing: -0.28px;
+  text-decoration: underline; text-decoration-thickness: 8%;
+  text-underline-position: from-font; white-space: nowrap;
+}
+.link-arrow svg { width: 24px; height: 24px; flex: none; transition: transform .15s ease; }
+.link-arrow:hover svg, a:hover > .guide__body .link-arrow svg { transform: translateX(3px); }
+
+/* ---- Column rules ------------------------------------------------------- */
+.ruled { position: relative; }
+.ruled > :not(.rules) { position: relative; } /* content paints above the rules */
+.rules {
+  position: absolute; top: 0; bottom: 0; left: var(--rail-l); right: var(--rail-r);
+  pointer-events: none;
+  --rule: linear-gradient(var(--rule-color), var(--rule-color));
+  background:
+    var(--rule) 0 0 / 1px 100% no-repeat,
+    var(--rule) 33.333% 0 / 1px 100% no-repeat,
+    var(--rule) 66.667% 0 / 1px 100% no-repeat,
+    var(--rule) 100% 0 / 1px 100% no-repeat;
+  transform: translateX(-0.5px); /* center the 1px line on the Figma x */
+}
+/* Scroll-drawn rules (products list): each line's length is --pN (0–1), set by
+   main.js from scroll position. Lines grow from the top down, slightly staggered. */
+.rules[data-rules-reveal], .opener__rules { /* opener: main.js grows them down from the heading as the strip forms */
+  --p1: 1; --p2: 1; --p3: 1; --p4: 1; /* fully drawn until JS takes over */
+  background-size:
+    1px calc(var(--p1) * 100%), 1px calc(var(--p2) * 100%),
+    1px calc(var(--p3) * 100%), 1px calc(var(--p4) * 100%);
+}
+.ruled--dark { --rule-color: rgba(255, 255, 255, 0.14); } /* half the earlier 0.28, so the rules sit back on black */
+.rail {
+  padding-left: var(--rail-l); padding-right: var(--rail-r);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* ==========================================================================
+   01 Opener (Figma 304:5031): immersive 3D hero → slanted strip + intro
+   Desktop: the section is 100vh + --pin tall and its stage sticks for --pin of scrolling.
+   main.js closes the clip on .opener__media from the full window down to the strip in
+   columns 1–2 (left edge x 54, top y 91, right edge the Z's diagonal: x = 94 + 0.637·y, cropped
+   against the 2nd grid line; down to the bottom of the window; a foot cut in from the left from y 613),
+   and sets --hero (hero labels, 1 → 0) and --in (intro copy, 0 → 1) on the stage.
+   Figma px × two units, as in the Manufacturing intro: --X (page width / 1440) for x's,
+   --u (fitted to the 1440 × 780 intro frame) for sizes + y's.
+   ========================================================================== */
+.opener { --pin: 120vh; position: relative; height: calc(100vh + var(--pin)); background: var(--lz-beige); }
+.opener__stage {
+  position: sticky; top: 0; height: 100vh; overflow: hidden; container-type: inline-size;
+  --X: calc(100cqw / 1440);
+  --u: min(calc(100cqw / 1440), calc(100vh / 780));
+  --hero: 1; --in: 0;
+}
+.opener__stage > :not(.rules) { position: absolute; }
+.opener__rules { top: calc(91 * var(--u)); }
+.opener__media { inset: 0; z-index: 1; background: var(--lz-beige); }
+.opener__media > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; pointer-events: none; } /* page scroll passes straight through */
+.opener__media > img { object-fit: cover; }
+.opener__labels {
+  z-index: 2; left: var(--gutter); right: var(--gutter); bottom: calc(34 * var(--u));
+  display: flex; align-items: flex-end; justify-content: space-between;
+  opacity: var(--hero);
+}
+/* "Scroll to explore" + a down arrow that drifts down and back to hint at scrolling — position only,
+   no fade or scale (still with reduced motion) */
+.opener__scroll { display: inline-flex; align-items: center; gap: 6px; }
+.opener__scroll svg { flex: none; width: 14px; height: 14px; animation: opener-nudge 2s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes opener-nudge {
+  0%, 100% { transform: translateY(-2px); }
+  50%      { transform: translateY(3px); }
+}
+@media (prefers-reduced-motion: reduce) { .opener__scroll svg { animation: none; } }
+/* "Welcome to Layer Zero" (Figma 304:5032): 36 / Medium, uppercase, two lines (333.67 / 36 = 9.27em) */
+.opener__welcome { width: 9.27em; font-size: max(28px, calc(36 * var(--u))); letter-spacing: -0.01em; }
+[data-opener-in] { z-index: 2; opacity: var(--in); transform: translateY(calc((1 - var(--in)) * 24px)); }
+.opener__title { left: calc(508 * var(--X)); top: calc(135 * var(--u)); width: 6.657em; /* 585.78 / 88: Figma's two lines */ font-size: max(44px, calc(88 * var(--u))); }
+.opener__side { left: calc(953.4 * var(--X)); top: calc(563 * var(--u)); width: max(300px, calc(423.6 * var(--X))); }
+.opener__lede { font-size: max(15px, calc(18 * var(--u))); letter-spacing: -0.02em; }
+.opener__side .btn-row { margin-top: calc(24 * var(--u)); }
+
+/* Load gate (as Route 1v3): html.gated (set in <head>) hides the page until the hero model is drawn. */
+.gate { display: none; }
+html.gated { overflow: hidden; }
+html.gated .gate {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: var(--lz-beige); transition: opacity 0.4s ease;
+}
+html.gated .gate.is-out { opacity: 0; pointer-events: none; }
+.gate__bar { width: 160px; height: 2px; background: rgba(0, 0, 0, 0.15); overflow: hidden; }
+.gate__fill { height: 100%; background: var(--lz-copper); transform: scaleX(0); transform-origin: left; transition: transform 0.2s linear; }
+
+/* Load intro: once the gate opens (main.js adds .intro-play), the nav and the hero labels rise in
+   while the model runs its own intro (--lead matches the viewer's Motion → lead). */
+html.intro { --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --lead: 1.3s; }
+html.intro .opener .nav > *,
+html.intro .opener__labels > * { transition: opacity 0.7s ease var(--d), transform 0.9s var(--ease-out) var(--d); }
+html.intro:not(.intro-play) .opener .nav > *,
+html.intro:not(.intro-play) .opener__labels > * { opacity: 0; transform: translateY(14px); }
+html.intro .opener .nav > *              { --d: calc(var(--lead) + 0.4s); }
+html.intro .opener__labels > :first-child { --d: calc(var(--lead) + 0.6s); }
+html.intro .opener__labels > :last-child  { --d: calc(var(--lead) + 0.7s); }
+
+/* ==========================================================================
+   01 Welcome / Who we are (Figma 304:5002)
+   Photos two columns wide (868 at 1440) with a 20px gap, so slide 2 starts on column 3;
+   the row runs off the right edge. Desktop (.is-pinned, set by main.js): the stage sticks while
+   the row glides left 1:1 with the scroll (--x) until the last photo reaches the right edge; the
+   section is just tall enough for that travel. Otherwise the row is swiped / scrolled by hand.
+   ========================================================================== */
+.about {
+  background: var(--lz-beige); container-type: inline-size;
+  --col: calc(100cqw * (1 - 0.0375 - 0.036576) / 3); /* one page column (rails 3.75% / 3.6576%) */
+}
+.about__stage { padding: 116px 0 97px; }
+/* Desktop: pinned stage; main.js sets the section's height, the stage's top and the row's --x */
+.about.is-pinned .about__stage { position: sticky; }
+/* .is-drift (main.js PIN = false): no pin; the row slides with the scroll while the section moves up.
+   .is-drift-css: the same slide as a scroll-driven animation (runs with the scroll, no script per
+   frame); main.js sets --travel and the animation range on the track. */
+.about.is-drift-css .about__carousel { view-timeline: --about-row block; }
+.about.is-drift-css .about__track {
+  animation: about-drift linear both; animation-timeline: --about-row; will-change: transform;
+}
+@keyframes about-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(-1 * var(--travel, 0px)), 0, 0); } }
+.about:is(.is-pinned, .is-drift, .is-drift-css) .about__carousel { overflow: hidden; scroll-snap-type: none; }
+.about:is(.is-pinned, .is-drift) .about__track { transform: translate3d(var(--x, 0px), 0, 0); will-change: transform; }
+.about__eyebrow { margin-left: calc(var(--rail-l) + var(--col-pad)); }
+.about__carousel {
+  margin-top: 20px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.about__carousel::-webkit-scrollbar { display: none; }
+.about__track { display: flex; gap: 20px; width: max-content; padding: 0 calc(3.6576cqw + var(--col-pad)) 0 calc(3.75cqw + var(--col-pad)); }
+.about__slide {
+  flex: none; width: calc(2 * var(--col) - 20px); display: flex; flex-direction: column; gap: 11.5px;
+  scroll-snap-align: start; scroll-margin-left: calc(3.75cqw + var(--col-pad));
+}
+.about__slide img { width: 100%; height: auto; aspect-ratio: 868 / 548.66; object-fit: cover; }
+.about__slide figcaption { color: var(--black-65); }
+.about__foot { margin-top: 45px; align-items: start; }
+.about__title { grid-column: 1; padding-inline: var(--col-pad); margin-top: 9px; font-size: 36px; letter-spacing: -0.01em; }
+.about__body { grid-column: 3; padding-inline: var(--col-pad); font-size: 18px; }
+
+/* ---- Nav ---------------------------------------------------------------- */
+.nav {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--space-s) var(--gutter) 0;
+}
+.nav__logo { display: flex; align-items: center; justify-content: center; width: 146px; height: 20px; padding: 0 9.535px; }
+.nav__right { display: flex; align-items: center; gap: var(--space-2xl); }
+.nav__menu { display: flex; align-items: center; gap: var(--space-m); padding: 18px 0; }
+.nav__item {
+  display: flex; align-items: center; gap: 3px;
+  font: 400 14px/1.4 var(--font-body); letter-spacing: -0.28px;
+  text-decoration: none; white-space: nowrap;
+}
+.nav__item svg { width: 24px; height: 24px; margin: 0 -6px; } /* Material 24px box, glyph is ~10px */
+.nav__item:hover { text-decoration: underline; }
+.nav__toggle {
+  display: none; align-items: center; gap: 8px;
+  font: 400 14px/1.4 var(--font-body); letter-spacing: -0.28px;
+  padding: 8px 0;
+}
+.nav__toggle-bars, .nav__toggle-bars::before, .nav__toggle-bars::after {
+  display: block; width: 18px; height: 1.5px; background: currentColor; position: relative;
+  transition: transform .2s ease, opacity .2s ease;
+}
+.nav__toggle-bars::before, .nav__toggle-bars::after { content: ""; position: absolute; left: 0; }
+.nav__toggle-bars::before { top: -5px; }
+.nav__toggle-bars::after  { top: 5px; }
+.nav.is-open .nav__toggle-bars { background: transparent; }
+.nav.is-open .nav__toggle-bars::before { transform: translateY(5px) rotate(45deg); }
+.nav.is-open .nav__toggle-bars::after  { transform: translateY(-5px) rotate(-45deg); }
+
+/* ==========================================================================
+   02 What we make
+   ========================================================================== */
+.products { background: var(--lz-beige); }
+.products__header {
+  padding: 105.4px 0 0 calc(var(--rail-l) + var(--col-pad));
+  display: flex; flex-direction: column; align-items: flex-start;
+}
+.products__title { margin-top: var(--space-l); max-width: 979px; }
+.products__all { margin-top: var(--space-2xl); gap: 6px; }
+.products__list { margin-top: 76.2px; padding: 0 var(--rail-r) 105px var(--rail-l); }
+
+.product {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "info media text" "info views text";
+  grid-template-rows: auto 1fr;
+  row-gap: var(--space-s);
+  align-items: start;
+}
+.product + .product { margin-top: 120px; }
+.product--wide { grid-template-areas: "info media media" "info views text"; row-gap: var(--space-l); }
+.product > * { padding-inline: var(--col-pad); min-width: 0; }
+
+.product__info  { grid-area: info; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-l); }
+.product__type  { color: var(--lz-copper); }
+.product__name  { max-width: 7.3em; } /* 263 / 36 — forces the 3-line stacks from Figma */
+.product__cta   { margin-top: var(--space-2xl); }
+
+/* Media: the still render, with the live 3D embed laid over it. main.js loads the embed as
+   it nears the window and fades it in once the model has drawn (.is-live). */
+.product__media { grid-area: media; position: relative; aspect-ratio: 424 / 334; overflow: hidden; background: var(--lz-beige); }
+.product--wide .product__media { aspect-ratio: 868 / 512; }
+.product__media > img { width: 100%; height: 100%; object-fit: cover; }
+.product__model {
+  position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
+  opacity: 0; transition: opacity .8s ease; pointer-events: none;
+}
+.product__media.is-live .product__model { opacity: 1; }
+
+/* View menu (Figma "Timer"): the open view's marker grows into a bar that fills
+   copper while it's on screen (main.js sets --p, 0–1), then the next view opens. */
+.views {
+  grid-area: views; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding-block: 6px; color: var(--black-65);
+}
+.views[hidden] { display: none; }
+.views__item {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; text-transform: inherit; color: inherit; line-height: 1.3;
+  transition: color .2s ease;
+}
+.views__item:hover, .views__item[aria-pressed="true"] { color: var(--neutral-1000); }
+.views__item:focus-visible { outline: 1px solid var(--lz-copper); outline-offset: 3px; }
+.views__mark {
+  position: relative; flex: none; width: 8px; height: 8px; overflow: hidden;
+  background: var(--black-25);
+  transition: width .45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.views__item[aria-pressed="true"] .views__mark { width: 48px; }
+.views__fill {
+  position: absolute; inset: 0; background: var(--lz-copper);
+  transform: scaleX(var(--p, 0)); transform-origin: left;
+}
+/* Hovering the open item fills its bar with copper (the timer holds while the pointer is on the menu). */
+@media (hover: hover) {
+  .views__item[aria-pressed="true"]:hover .views__fill,
+  .views--dark .views__item[aria-pressed="true"]:hover .views__fill { transform: scaleX(1); transition: transform .3s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
+/* Fade up on scroll (main.js adds .fade-in and toggles .is-in; replays when the
+   asset comes back into view). The media rises as one piece, the same distance
+   as the text, with its view menu. */
+.fade-in {
+  opacity: 0; transform: translateY(var(--rise, 48px));
+  transition: opacity .9s ease, transform .9s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--reveal-delay, 0s);
+}
+.fade-in.is-in { opacity: 1; transform: none; }
+/* The view menu reveals with its product's media, in the same moment (not on its own
+   scroll trigger, which would bring it in later than the model above it). */
+.product__media.fade-in ~ .views {
+  opacity: 0; transform: translateY(var(--rise, 48px));
+  transition: opacity .9s ease, transform .9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.product__media.fade-in.is-in ~ .views { opacity: 1; transform: none; }
+/* Text groups fade up: each child rises 48px and fades in, staggered by --i */
+.fade-up > * {
+  opacity: 0; transform: translateY(var(--rise, 48px));
+  transition: opacity .8s ease, transform .9s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--reveal-delay, 0s) + var(--i, 0) * 80ms);
+}
+.fade-up.is-in > * { opacity: 1; transform: none; }
+.product__text  { grid-area: text; display: flex; flex-direction: column; gap: 36px; }
+
+/* Spec table */
+.specs__title { color: var(--black-65); margin-bottom: 9px; }
+.specs {
+  border-top: 1px solid var(--black-65);
+  font: 400 10px/1.3 var(--font-mono); text-transform: uppercase;
+}
+.specs__row {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+  padding: 9px 0; border-bottom: 1px solid var(--neutral-300);
+}
+.specs__row dt { color: var(--black-65); white-space: nowrap; }
+.specs__row dd { margin: 0; color: var(--neutral-1000); text-align: right; }
+.specs--marked dt { display: flex; align-items: center; gap: 8px; width: 195px; }
+.specs--marked dt::before { content: ""; width: 8px; height: 8px; background: var(--lz-copper); flex: none; }
+.specs--dark { border-top-color: #fff; }
+.specs--dark dt { color: #b0b0b0; }
+.specs--dark dd { color: #fff; }
+
+/* ==========================================================================
+   03 Proof strip (Figma 288:7230)
+   Eyebrow in column 1; four cells (illustration over a stat) fill a 2 × 2 grid
+   across columns 2–3. Each cell stacks a fixed-height illustration box over its
+   stat, so the stats (and their big numbers) line up across a row.
+   ========================================================================== */
+.proof {
+  background: var(--proof-grey);
+  --rule-color: #c1bfbc; /* the rules' colour as seen on beige (20% black over #f1efeb), so they match across sections */
+  --proof-fill: #c4c4c4;
+  padding: 79px 0 120px;
+}
+.proof__grid { grid-template-rows: auto auto auto auto; }
+.proof__eyebrow { grid-column: 1; grid-row: 1; align-self: start; margin: 62.5px 0 0 calc(var(--col-pad) + 1px); }
+.proof__cell {
+  grid-row: span 2; display: flex; flex-direction: column; align-self: start;
+  padding-left: 33.5px; min-width: 0; container-type: inline-size;
+  color: var(--black-85); cursor: pointer;
+}
+.proof__cell--timeline { grid-column: 2; grid-row: 1 / span 2; }
+.proof__cell--dial     { grid-column: 3; grid-row: 1 / span 2; }
+.proof__cell--zoom     { grid-column: 2; grid-row: 3 / span 2; margin-top: 150px; }
+.proof__cell--globe    { grid-column: 3; grid-row: 3 / span 2; margin-top: 150px; }
+/* Every illustration sits in a box of the same height (the globe's, the tallest), centred
+   vertically, so the stats below all start at the same line and their numbers bottom-align. */
+.proof { --proof-art-h: 284px; }
+.proof__art { min-width: 0; height: var(--proof-art-h); display: flex; align-items: center; }
+.proof__art svg { display: block; max-width: 100%; max-height: 100%; height: auto; overflow: visible; color: var(--neutral-1000); }
+.pa-label  { font-family: var(--font-mono); font-size: 10px; }
+.pa-copper { fill: var(--lz-copper); }
+.pa-fill   { fill: var(--proof-fill); }
+
+/* Stat: Numeral/XL (160 light mono, -6%) + unit, then Body/M. The number shrinks
+   with its cell when "1000" wouldn't fit. */
+.stat { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; margin-top: 46px; }
+.stat__figure { display: flex; align-items: flex-end; gap: 2px; text-transform: uppercase; white-space: nowrap; }
+.stat__num  { font: 300 min(var(--fs-numeral-xl), 36cqw)/0.8 var(--font-mono); letter-spacing: -0.06em; }
+.stat__unit { font: 400 24px/1 var(--font-mono); letter-spacing: -0.01em; }
+.stat__unit--as-is { text-transform: none; }
+.stat__desc { max-width: 250px; }
+/* Rolling digits (odometer). Each digit is a 1em-tall window over a vertical strip
+   of 0–9s; main.js slides the strip up. −0.1em margins keep the number in its
+   original 0.8 line-height box. */
+.stat__num.is-rolling {
+  display: inline-flex; align-items: flex-start;
+  line-height: 1; margin-block: -0.1em; white-space: pre;
+}
+.stat__num.is-rolling > span { height: 1em; }
+/* Clip only top/bottom: the −6% letter-spacing makes each digit's box narrower than
+   its glyph, so overflow:hidden would shave the right edge. */
+.digit { display: inline-block; clip-path: inset(0 -0.25em); }
+.digit__strip {
+  display: flex; flex-direction: column;
+  transition: transform 1.8s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+.digit__strip > span { height: 1em; }
+
+/* ==========================================================================
+   04 Who it's for
+   ========================================================================== */
+.industries { background: var(--lz-beige); padding: 56px 0 105.8px; }
+.industries__eyebrow { margin-left: calc(var(--rail-l) + var(--col-pad)); }
+.industries .rail { row-gap: 0; }
+.industry { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start; }
+.industry:first-child { margin-top: 85px; }
+.industry + .industry { margin-top: 88.19px; }           /* narrow row after a wide row */
+.industry + .industry--wide { margin-top: 110.81px; }    /* wide row after a narrow row */
+.industry__media { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.industry__media img { width: 100%; height: auto; object-fit: cover; object-position: var(--pos, 50% 50%); }
+.industry__tag { color: var(--lz-copper); padding-left: var(--col-pad); }
+.industry--wide .industry__media { grid-column: 1 / 3; width: calc(656 / 888.89 * 100%); }
+.industry--wide .industry__media img { aspect-ratio: 656 / 445; }
+.industry:not(.industry--wide) .industry__media { grid-column: 2; }
+.industry:not(.industry--wide) .industry__media img { aspect-ratio: 444.44 / 301; }
+.industry__text {
+  grid-column: 3; padding-inline: 34px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 20px;
+}
+
+/* Desktop: pinned, scroll-driven sequence. The section is taller than the window by
+   --pin-len; .industries__pin sticks for that distance. Inside it the image column
+   scrolls up (main.js moves the rail by --y) while each row's text is shifted back by
+   --shift so all text blocks sit in one fixed spot. main.js also sets per row:
+     --w      0 → 1  image width, 4 columns → ~6 columns (Figma's 656px), and opacity
+     --t      0 → 1  text opacity (one block fully out before the next comes in)
+   Rows have a fixed height (wide image + caption) so the column's pitch is constant.
+   Images alternate left / right alignment, as in Figma. */
+@media (min-width: 1024px) {
+  /* 120vh of scroll per image change × (3 changes + 0.3 for the hold on the last row; none on
+     the first, so the column moves as soon as it pins). Keep in step with LEAD_IN/LEAD_OUT in main.js. */
+  /* + an extra 100vh at the end: the frame stays pinned while 05 Engineer Center
+     (pulled up by 100vh below) scrolls up over it. */
+  .industries { --pin-len: calc(120vh * 3.3); --img-min: 0.2; height: calc(200vh + var(--pin-len)); padding: 0; }
+  .industries + .engineer, .industries + .sectors, .industries + .proof { position: relative; z-index: 2; margin-top: -100vh; }
+  .industries > .industries__pin {
+    position: sticky; top: 0; height: 100vh; overflow: clip;
+    display: flex; flex-direction: column; padding: 56px 0 0;
+  }
+  .industries__eyebrow { position: relative; z-index: 1; }
+  .industries__rail { flex: 1; min-height: 0; align-content: start; transform: translateY(var(--y, 0px)); will-change: transform; }
+  .industry { --w: 0; --t: 0; }
+  .industry:first-child { --w: 1; --t: 1; }
+  .industry:first-child { margin-top: 0; }
+  .industry + .industry, .industry + .industry--wide { margin-top: 72px; }
+  /* Invisible spacer the size of a wide image + caption keeps every row the same height. */
+  .industry::before {
+    content: ""; grid-column: 1 / 3; grid-row: 1;
+    box-sizing: content-box; aspect-ratio: 888.89 / 445;
+    padding-bottom: calc(12px + var(--fs-label-s) * 1.3);
+  }
+  .industry .industry__media,
+  .industry--wide .industry__media,
+  .industry:not(.industry--wide) .industry__media {
+    grid-column: 1 / 3; grid-row: 1; justify-self: start;
+    width: calc((0.5 + (656 / 888.89 - 0.5) * var(--w)) * 100%);
+    opacity: calc(var(--img-min) + (1 - var(--img-min)) * var(--w));
+  }
+  .industry:nth-child(even) .industry__media { justify-self: end; }
+  .industry .industry__media img,
+  .industry--wide .industry__media img,
+  .industry:not(.industry--wide) .industry__media img { aspect-ratio: 656 / 445; }
+  .industry .industry__text { grid-row: 1; opacity: var(--t); transform: translateY(var(--shift, 0px)); }
+  .industry[data-hidden] .industry__text { visibility: hidden; } /* not clickable when gone */
+}
+
+
+/* ==========================================================================
+   05 Engineer Center
+   ========================================================================== */
+.engineer { background: var(--dark); color: #fff; }
+.engineer__grid { padding-top: 84px; padding-bottom: 61px; align-items: start; }
+.engineer__head { grid-column: 1; padding-inline: var(--col-pad); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2xl); }
+.engineer__lede { max-width: 423.83px; }
+.engineer__cta { gap: 6px; }
+.engineer__cards {
+  grid-column: 2 / 4; padding-inline: var(--col-pad);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 19.5px 20px;
+}
+.guide {
+  min-height: 339px;
+  display: flex; flex-direction: column; gap: var(--space-l); padding: var(--space-m) 0;
+  background: var(--lz-copper); color: #000; text-decoration: none;
+  --corner: #fff;
+  transition: background-color .2s ease;
+}
+.guide--light, .guide:hover { background: #fff; --corner: #000; }
+.guide--light:hover { background: var(--lz-beige); }
+.guide__corners { display: flex; justify-content: space-between; padding: 0 12px; }
+.guide__corners i { width: 4px; height: 4px; background: var(--corner); transition: background-color .2s ease; }
+.guide__body { flex: 1 0 auto; padding: 0 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; }
+.guide__text { display: flex; flex-direction: column; gap: var(--space-s); }
+.guide__copy { display: flex; flex-direction: column; gap: var(--space-2xl); }
+.guide__title { min-height: 58px; }
+
+/* ==========================================================================
+   06 Manufacturing & capacity
+   ========================================================================== */
+.mfg { background: var(--dark); color: #fff; }
+.mfg__grid { padding-top: 101.33px; padding-bottom: 44.67px; align-items: start; }
+.mfg__intro { grid-column: 1; grid-row: 1 / 3; padding-inline: 26.72px; display: flex; flex-direction: column; }
+.mfg__title { margin-top: 48px; }
+.mfg__intro .body-m { margin-top: var(--space-m); }
+.mfg__photo {
+  grid-column: 2 / 4; grid-row: 1; justify-self: stretch;
+  width: calc(100% - 2 * var(--col-pad)); margin-inline: var(--col-pad);
+  height: auto; aspect-ratio: 868 / 514.47; object-fit: cover;
+}
+.mfg__details { grid-column: 3; grid-row: 2; padding-inline: var(--col-pad); margin-top: 62.53px; }
+.mfg__ctas { margin-top: 48px; }
+/* Desktop: the left column of 05 and 06 sticks while the rest of the section scrolls. */
+@media (min-width: 1024px) {
+  .engineer__head, .mfg__intro { position: sticky; top: 48px; }
+}
+
+/* ==========================================================================
+   07 Latest news
+   ========================================================================== */
+.news { background: var(--dark); color: #fff; overflow: clip; container-type: inline-size; }
+.news__content {
+  --col: calc((100cqw - 3.75cqw - 3.6576cqw) / 3);
+  display: flex; flex-direction: column; gap: var(--space-3xl);
+  padding-top: 58px; padding-bottom: 58px;
+}
+.news__header { padding-inline: var(--col-pad); width: calc(var(--col) - 2 * var(--col-pad)); min-width: min(424px, 100%); display: flex; flex-direction: column; gap: var(--space-2xl); align-items: flex-start; }
+.news__heading { display: flex; flex-direction: column; gap: var(--space-l); }
+.news__heading .heading-s { width: 428px; max-width: 100%; }
+.news__track {
+  display: flex; gap: 20px;
+  margin-right: calc(-3.6576cqw); /* cards bleed off the right edge */
+  padding-left: var(--col-pad); scroll-padding-left: var(--col-pad);
+  overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+.news__track::-webkit-scrollbar { display: none; }
+.story { width: calc(var(--col) - 20px); flex: none; scroll-snap-align: start; display: flex; flex-direction: column; gap: var(--space-2xl); }
+.story__img { width: 100%; height: auto; aspect-ratio: 424 / 245; object-fit: cover; }
+.story__body { display: flex; flex-direction: column; gap: var(--space-2xl); }
+.story__text { display: flex; flex-direction: column; gap: var(--space-s); }
+.story__meta { color: var(--lz-copper); }
+.story__title { min-height: 87px; }
+.news__controls { display: flex; justify-content: space-between; align-items: center; padding-inline: var(--col-pad); }
+.news__arrows { display: flex; gap: 8px; }
+.news__arrow {
+  width: 36px; height: 36px; position: relative; overflow: hidden;
+  background: rgba(255, 255, 255, 0.05); transform: rotate(180deg);
+  transition: opacity .15s ease;
+}
+.news__arrow:hover { background: rgba(255, 255, 255, 0.15); }
+.news__arrow img { position: absolute; left: 6px; top: 6px; }
+.news__arrow:disabled { cursor: default; opacity: .4; }
+
+/* ==========================================================================
+   Footer
+   ========================================================================== */
+.footer { position: relative; overflow: hidden; background: #141414; color: var(--black-75); }
+/* "Copper 02 • Diffused Bloom" (194:20451): 1790.8 × 1006.8 frame at −350.8, −305.5,
+   bottom-aligned with the footer. Layers 01–05 as backgrounds (top layer first),
+   06 + texture as pseudo-elements. */
+.footer__bloom {
+  position: absolute; bottom: 0; left: -24.362%; width: 124.362%;
+  aspect-ratio: 1790.812 / 1006.834; min-height: 100%;
+  background-color: #fcfaf9;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg viewBox='0 0 1790.8 1006.8' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='1'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(134.31 0 0 28.191 1343.1 1067.2)'><stop stop-color='rgba(174,104,76,0.7)' offset='0'/><stop stop-color='rgba(222,158,114,0.48)' offset='0.5'/><stop stop-color='rgba(237,201,175,0)' offset='1'/></radialGradient></defs></svg>"),
+    url("data:image/svg+xml;utf8,<svg viewBox='0 0 1790.8 1006.9' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.94'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(171.92 0 0 68.467 465.61 25.172)'><stop stop-color='rgba(252,251,252,1)' offset='0'/><stop stop-color='rgba(252,251,252,0.96)' offset='0.42'/><stop stop-color='rgba(252,251,252,0)' offset='1'/></radialGradient></defs></svg>"),
+    url("data:image/svg+xml;utf8,<svg viewBox='0 0 1790.8 1006.9' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='1'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(68.051 0 0 40.275 949.13 604.12)'><stop stop-color='rgba(248,189,143,0.68)' offset='0'/><stop stop-color='rgba(245,170,117,0.4)' offset='0.5'/><stop stop-color='rgba(245,170,117,0)' offset='1'/></radialGradient></defs></svg>"),
+    url("data:image/svg+xml;utf8,<svg viewBox='0 0 1790.8 1006.9' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='1'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(102.08 0 0 44.302 1853.5 765.22)'><stop stop-color='rgba(69,27,39,1)' offset='0'/><stop stop-color='rgba(117,39,42,0.98)' offset='0.28'/><stop stop-color='rgba(151,59,46,0.89)' offset='0.45'/><stop stop-color='rgba(185,79,50,0.8)' offset='0.62'/><stop stop-color='rgba(207,102,63,0)' offset='1'/></radialGradient></defs></svg>"),
+    url("data:image/svg+xml;utf8,<svg viewBox='0 0 1790.8 1006.9' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='1'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(148.64 0 0 82.563 1504.3 614.19)'><stop stop-color='rgba(199,90,53,1)' offset='0'/><stop stop-color='rgba(229,121,70,1)' offset='0.34'/><stop stop-color='rgba(237,151,104,1)' offset='0.485'/><stop stop-color='rgba(245,181,138,1)' offset='0.63'/><stop stop-color='rgba(244,220,204,0.5)' offset='0.87'/><stop stop-color='rgba(252,250,249,0)' offset='1'/></radialGradient></defs></svg>");
+}
+.footer__bloom::before { /* 06 • Soft horizon illumination */
+  content: ""; position: absolute; left: 0; right: 0; top: 32.807%; bottom: 5.336%; opacity: .3;
+  background: url("data:image/svg+xml;utf8,<svg viewBox='0 0 1790.8 622.8' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='1'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(128.94 0 0 5.9166 608.88 535.61)'><stop stop-color='rgba(255,253,252,0.88)' offset='0'/><stop stop-color='rgba(255,248,239,0.55)' offset='0.5'/><stop stop-color='rgba(255,248,239,0)' offset='1'/></radialGradient></defs></svg>") 0 0 / 100% 100% no-repeat;
+}
+.footer__bloom::after { /* TEXTURE (flat grey, soft-light @ 19%) */
+  content: ""; position: absolute; inset: 0; background: #808080; mix-blend-mode: soft-light; opacity: .19;
+}
+.footer__content {
+  position: relative;
+  display: flex; flex-direction: column; gap: 48px;
+  padding: 32px var(--gutter);
+}
+.footer__cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 20px; align-items: start; }
+.footer__col { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; white-space: nowrap; }
+.footer__col--company { gap: 12px; }
+.footer__brand { font: 400 22px/normal var(--font-display); }
+.footer__address { font: 400 14px/1.6 var(--font-body); max-width: 300px; white-space: normal; }
+.footer__heading { font: 400 12px/normal var(--font-mono); letter-spacing: 0.96px; }
+.footer__col a { font: 400 14px/normal var(--font-body); text-underline-position: from-font; }
+.footer__col a:hover { color: #000; }
+.footer__space { height: clamp(24px, 10.35vw, 149px); }
+.footer__logo { width: 100%; height: auto; }
+.footer__legal {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 24px;
+  border-top: 1px solid #fff; padding-top: 24px;
+  font: 400 13px/normal var(--font-display);
+}
+
+/* ==========================================================================
+   Type steps
+   Desktop (≥ 1280) uses the Figma styles above. Below that, fixed steps.
+   ========================================================================== */
+@media (max-width: 1279.98px) {
+  :root {
+    --fs-heading-xl: 64px;
+    --fs-heading-l: 52px;
+    --fs-heading-m: 44px;
+    --fs-heading-s: 40px;
+    --fs-heading-2xs: 36px;
+    --fs-heading-3xs: 30px;
+    --fs-body-l: 22px;
+    --fs-body-m: 18px;
+    --fs-numeral-s: 72px;
+    --fs-numeral-xl: 128px;
+  }
+  .product__text br { display: none; } /* Figma line break only fits the 424px column */
+}
+@media (max-width: 767.98px) {
+  :root {
+    --fs-heading-xl: 44px;
+    --fs-heading-l: 36px;
+    --fs-heading-m: 30px;
+    --fs-heading-s: 30px;
+    --fs-heading-2xs: 30px;
+    --fs-heading-3xs: 28px;
+    --fs-body-l: 20px;
+    --fs-body-m: 17px;
+    --fs-numeral-s: 64px;
+    --fs-numeral-xl: 104px;
+  }
+}
+
+/* ==========================================================================
+   Tablet + mobile (< 1024px): rules off, sections stack
+   ========================================================================== */
+@media (max-width: 1023.98px) {
+  :root { --rail-l: var(--gutter); --rail-r: var(--gutter); --col-pad: 0px; }
+  .rules { display: none; }
+
+  /* Nav collapses into a menu */
+  .nav { padding: 12px var(--gutter); }
+  .nav__toggle { display: inline-flex; }
+  .nav__right {
+    display: none;
+    position: absolute; top: 100%; left: 0; right: 0;
+    flex-direction: column; align-items: flex-start; gap: 16px;
+    padding: 8px var(--gutter) 24px;
+    background: var(--lz-beige);
+    border-bottom: 1px solid var(--black-25);
+  }
+  .nav.is-open .nav__right { display: flex; }
+  .nav__menu { flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; }
+  .nav__item { font-size: 18px; padding: 6px 0; }
+
+  /* Opener: no pin. Nav, the model as a block, then the intro; the hero labels drop out. */
+  .opener { height: auto; }
+  .opener__stage { position: relative; height: auto; overflow: visible; container-type: normal; display: flex; flex-direction: column; padding: 64px 0 56px; --in: 1 !important; }
+  .opener__stage > :not(.rules):not(.nav) { position: static; }
+  .opener__media { position: relative !important; height: clamp(300px, 75vw, 560px); clip-path: none !important; }
+  .opener__labels { display: none; }
+  .opener__title { width: auto; max-width: 8em; margin: 32px var(--gutter) 0; font-size: var(--fs-heading-xl); }
+  .opener__side { width: auto; max-width: 480px; margin: 24px var(--gutter) 0; }
+  .opener__lede { font-size: 17px; }
+  .opener__side .btn-row { margin-top: 24px; }
+
+  /* About: the photo row scrolls sideways by touch (no scroll drive); text stacks */
+  .about__stage { padding: 64px 0 72px; }
+  .about__track { padding: 0 var(--gutter); }
+  .about__slide { width: min(80vw, 560px); scroll-snap-align: start; scroll-margin-left: var(--gutter); }
+  .about__foot { margin-top: 32px; row-gap: 20px; }
+  .about__title, .about__body { grid-column: 1 / -1; padding-inline: 0; margin-top: 0; }
+  .about__title { font-size: 30px; }
+
+  /* Products: info, model, then view menu + copy side by side */
+  .products__header { padding-top: 64px; }
+  .products__list { margin-top: 48px; padding-bottom: 72px; }
+  .product, .product--wide {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "info info" "media media" "views text";
+    grid-template-rows: auto; row-gap: 28px; column-gap: 24px;
+  }
+  .product + .product { margin-top: 80px; }
+  .product__info { flex-direction: row; flex-wrap: wrap; align-items: flex-end; column-gap: 24px; }
+  .product__type { flex-basis: 100%; }
+  .product__name { max-width: none; }
+  .product__cta { margin-top: 0; margin-left: auto; }
+  .product__media, .product--wide .product__media { aspect-ratio: 868 / 512; }
+  .views { margin-top: -16px; } /* menu sits 12px under the model */
+
+  /* Proof: eyebrow, then the four cells two by two */
+  .proof { padding: 48px 0 72px; }
+  .proof__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .proof__eyebrow { grid-column: 1 / -1; margin: 0 0 40px; }
+  .proof__cell { padding-left: 0; }
+  .proof__cell--timeline { grid-column: 1; grid-row: 2 / span 2; }
+  .proof__cell--dial     { grid-column: 2; grid-row: 2 / span 2; }
+  .proof__cell--zoom     { grid-column: 1; grid-row: 4 / span 2; margin-top: 72px; }
+  .proof__cell--globe    { grid-column: 2; grid-row: 4 / span 2; margin-top: 72px; }
+  .proof__grid { grid-template-rows: repeat(5, auto); }
+
+  /* Industries: image, tag, then copy */
+  .industries { padding: 56px 0 64px; }
+  .industries__eyebrow { margin-left: var(--gutter); }
+  .industries .rail { grid-template-columns: minmax(0, 1fr); }
+  .industry, .industry + .industry, .industry + .industry--wide { grid-column: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; margin-top: 64px; }
+  .industry:first-child { margin-top: 40px; }
+  .industry__media, .industry--wide .industry__media, .industry:not(.industry--wide) .industry__media { grid-column: 1; width: auto; }
+  .industry__media img, .industry--wide .industry__media img, .industry:not(.industry--wide) .industry__media img { aspect-ratio: 4 / 3; }
+  .industry__text { grid-column: 2; padding-inline: 0; }
+
+  /* Engineer Center */
+  .engineer__grid { grid-template-columns: minmax(0, 1fr); padding-top: 64px; padding-bottom: 64px; row-gap: 40px; }
+  .engineer__cards { grid-column: 1; }
+
+  /* Manufacturing */
+  .mfg__grid { grid-template-columns: minmax(0, 1fr); padding-top: 64px; padding-bottom: 64px; row-gap: 32px; }
+  .mfg__intro, .mfg__photo, .mfg__details { grid-column: 1; grid-row: auto; }
+  .mfg__intro { padding-inline: 0; max-width: 560px; }
+  .mfg__title { margin-top: 28px; }
+  .mfg__photo { width: 100%; margin-inline: 0; }
+  .mfg__details { margin-top: 0; }
+  .mfg__ctas { margin-top: 32px; }
+
+  /* News */
+  .news__content { --col: 320px; padding-top: 64px; padding-bottom: 64px; }
+  .news__header { width: auto; min-width: 0; }
+  .news__heading { max-width: 100%; }
+  .news__heading .heading-s { width: auto; max-width: 560px; }
+  .news__track { margin-right: calc(-1 * var(--gutter)); }
+
+  .footer__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ==========================================================================
+   Mobile (< 768px)
+   ========================================================================== */
+@media (max-width: 767.98px) {
+  .product, .product--wide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "info" "media" "views" "text";
+  }
+  .products__title br { display: none; }
+  .product__info { flex-direction: column; align-items: flex-start; }
+  .product__cta { margin-left: 0; margin-top: 8px; }
+
+  .proof__grid { grid-template-columns: minmax(0, 1fr); }
+  .proof__cell--timeline, .proof__cell--dial, .proof__cell--zoom, .proof__cell--globe { grid-column: 1; grid-row: span 2; margin-top: 0; }
+  .proof__cell + .proof__cell { margin-top: 64px; }
+  .proof { --proof-art-h: 240px; }
+
+  .industry, .industry + .industry, .industry + .industry--wide { grid-template-columns: minmax(0, 1fr); row-gap: 24px; margin-top: 56px; }
+  .industry__text { grid-column: 1; }
+
+  .engineer__cards { grid-template-columns: minmax(0, 1fr); }
+  .guide { min-height: 300px; }
+
+  .news__content { --col: 300px; }
+
+  .footer__cols { grid-template-columns: minmax(0, 1fr); }
+  .footer__col { white-space: normal; }
+}
+
+/* ==========================================================================
+   2v3 design updates (Figma 285:5913)
+   ========================================================================== */
+/* Eyebrow: copper square + number, then the label in the same colour */
+.eyebrow { gap: 19px; align-items: center; }
+.eyebrow > p:first-child { display: flex; align-items: center; gap: 8px; min-width: 46px; }
+.eyebrow > p:first-child::before { content: ""; flex: none; width: 10px; height: 10px; background: var(--lz-copper); }
+.eyebrow__accent { color: inherit; }
+
+/* Buttons: Label/S (10px mono, uppercase) */
+.btn { font: 400 var(--fs-label-s)/1.3 var(--font-mono); letter-spacing: 0; text-transform: uppercase; }
+.btn--ghost.btn--on-dark { background: rgba(255, 255, 255, 0.15); }
+.btn--ghost.btn--on-dark:hover { background: rgba(255, 255, 255, 0.22); }
+
+/* ---- 03 Manufacturing & capacity: intro (storyboard 300:4934) ---------------
+   Desktop: the section is 100vh + --pin tall and its stage sticks for --pin of scrolling.
+   main.js widens the photo from a slanted strip in columns 1–2 (the Z's diagonal, 0.637
+   wide per 1 tall) to the full inset frame (54…1387 × 0…891, top flush with the window) and the strip's edges sweep
+   out; the heading holds on top, the copy sits underneath and is covered.
+   Figma px × two units, as in 08: --X (page width / 1440) for x's, so it sits on the same
+   columns as the rest of the page; --u (fitted to a 1440 × 919 frame) for sizes + y's. */
+.ohio { --pin: 202.5vh; position: relative; height: calc(100vh + var(--pin)); background: var(--lz-beige); }
+.ohio__stage {
+  position: sticky; top: 0; height: 100vh; overflow: hidden; container-type: inline-size;
+  --X: calc(100cqw / 1440);
+  --u: min(calc(100cqw / 1440), calc(100vh / 919));
+}
+.ohio__stage > :not(.rules) { position: absolute; }
+.ohio__box { z-index: 1; overflow: hidden; left: calc(54 * var(--X)); top: 0; width: calc(889 * var(--X)); height: 100%; }
+.ohio__slash { position: absolute; left: 0; top: 0; }
+.ohio__photo { position: absolute; max-width: none; height: auto; }
+.ohio__grid { position: absolute; left: 0; top: 0; pointer-events: none; --rule-color: rgba(255, 255, 255, 0.35); }
+.ohio__head { z-index: 2; left: calc(508 * var(--X)); top: calc(108.26 * var(--u)); width: calc(868 * var(--u)); }
+.ohio__title { margin-top: calc(31.66 * var(--u)); font-size: calc(88 * var(--u)); }
+/* Full stop: Power Grotesk's is a square, so the glyph is hidden (keeping its width) and a round
+   copper dot is drawn over it. 0.125em across (same weight as the 0.111em square), centred where the
+   square sits; offsets measured from the glyph's box in em, so it holds at every size. */
+.ohio__dot { position: relative; color: transparent; }
+.ohio__dot::after {
+  content: ""; position: absolute; left: 0.1em; bottom: 0.181em;
+  width: 0.125em; height: 0.125em; border-radius: 50%; background: var(--lz-copper);
+}
+.ohio__side {
+  z-index: 0; left: calc(952 * var(--X)); top: calc(671 * var(--u)); width: calc(313 * var(--u));
+  display: flex; flex-direction: column; gap: calc(27 * var(--u));
+}
+.ohio__lede { font-size: max(15px, calc(20 * var(--u))); }
+
+@media (max-width: 1023.98px) {
+  .ohio { height: auto; }
+  .ohio__stage { position: static; height: auto; overflow: visible; container-type: normal;
+    display: flex; flex-direction: column; gap: 28px; padding: 64px var(--gutter); }
+  .ohio__stage > :not(.rules) { position: static; }
+  .ohio__head { order: 1; width: auto; }
+  .ohio__title { margin-top: 24px; font-size: var(--fs-heading-xl); }
+  .ohio__box { order: 2; width: auto; height: auto; aspect-ratio: 4 / 3; position: relative !important; left: auto; }
+  .ohio__slash { inset: 0; width: 100%; height: 100%; }
+  .ohio__grid { display: none; }
+  .ohio__photo { position: static; width: 100%; height: 100%; object-fit: cover; }
+  .ohio__side { order: 3; width: auto; max-width: 420px; gap: 28px; }
+}
+
+/* ---- 05 Industries, dark (285:5377) ------------------------------------- */
+.sectors { background: var(--dark); color: #fff; }
+.sectors__grid { padding-top: 101.33px; padding-bottom: 69px; align-items: start; }
+.sectors__intro { grid-column: 1; grid-row: 1 / 3; padding-inline: 26.72px; display: flex; flex-direction: column; }
+.sectors__title { margin-top: 48px; }
+.sectors__intro .body-m { margin-top: var(--space-m); }
+.sectors__media {
+  grid-column: 2 / 4; grid-row: 1; margin-inline: var(--col-pad);
+  position: relative; aspect-ratio: 868 / 514.47; overflow: hidden; background: #000;
+}
+.sectors__media img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  opacity: 0; transition: opacity .8s ease;
+}
+.sectors__media img.is-on { opacity: 1; }
+.sectors__side { grid-column: 3; grid-row: 2; padding-inline: var(--col-pad); margin-top: 46.5px; }
+.sectors__ctas { margin-top: 46.5px; }
+
+/* The product view menu, on dark, with a rule between items (Figma "Timer") */
+.views--dark { color: rgba(255, 255, 255, 0.65); gap: 0; padding: 0; align-items: stretch; }
+.views--dark .views__item { padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.28); text-align: left; }
+.views--dark .views__item:last-child { border-bottom: 1px solid rgba(255, 255, 255, 0.28); }
+.views--dark .views__item:hover, .views--dark .views__item[aria-pressed="true"] { color: #fff; }
+.views--dark .views__mark { background: rgba(255, 255, 255, 0.25); }
+
+/* ---- 06 Engineer Center (282:1805): light cards in one row --------------- */
+.engineer { overflow: clip; container-type: inline-size; }
+.engineer__grid { padding-bottom: 84.5px; }
+.engineer__carousel {
+  grid-column: 2 / 4; min-width: 0;
+  --col: calc((100cqw - 3.75cqw - 3.6576cqw) / 3);
+  display: flex; flex-direction: column; gap: 27.5px;
+}
+.engineer__cards {
+  display: flex; gap: 20px;
+  padding: 0 0 0 var(--col-pad); scroll-padding-left: var(--col-pad);
+  margin-right: calc(-3.6576cqw); /* cards bleed off the right edge */
+  overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none;
+}
+.engineer__cards::-webkit-scrollbar { display: none; }
+.engineer__cards .guide { flex: none; width: calc(var(--col) - 20px); scroll-snap-align: start; }
+.guide, .guide--light { background: var(--lz-beige); --corner: #000; }
+.guide:hover { background: #fff; }
+.engineer__controls { padding-inline: var(--col-pad); }
+/* Desktop scrub (as Route 1v3): the cards drift left as the section passes through the window
+   (main.js sets --x); clipped on the left at the column so they slide under the header's edge. */
+.engineer__carousel.is-scrub { clip-path: inset(-50px -100vw -50px 0); }
+.engineer__carousel.is-scrub .engineer__cards { overflow: visible; scroll-snap-type: none; transform: translateX(var(--x, 0px)); }
+.engineer__carousel.is-scrub .engineer__cards.is-nudging { transition: transform .6s cubic-bezier(0.22, 1, 0.36, 1); }
+@media (min-width: 1024px) { .engineer__head { position: static; } }
+
+/* ---- 07 News ------------------------------------------------------------- */
+.news__content { padding-top: 62px; padding-bottom: 62px; }
+
+/* ---- Footer: a full window tall; the spacer above the wordmark takes the extra height ---- */
+.footer { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+.footer__content { flex: 1 0 auto; }
+.footer__space { flex: 1 0 auto; }
+
+/* ---- 08 Talk to an engineer (storyboard 300:3954) ------------------------
+   Desktop: the section is 100vh + --pin tall; its stage sticks for --pin of scrolling
+   while main.js scales the LZ mark (top-right corner fixed) through the three storyboard
+   frames and the crosshair rides the logo's top-left corner.
+   Laid out in Figma px on the 1440 × 858 frame, with two units:
+     --X  horizontal positions: the page width / 1440, so x's land on the same columns as
+          the sections above (left / right rules, 64px text inset, ...);
+     --u  sizes + vertical positions: the frame fitted to the window (min of width / 1440
+          and height / 858), so the type, logo and rows fit on short windows. */
+.contact {
+  --pin: 150vh;
+  /* + 100vh at the end: the stage stays pinned while the footer (pulled up below) scrolls over it */
+  position: relative; height: calc(200vh + var(--pin)); background: var(--lz-beige); color: #000;
+  --X: calc(100cqw / 1440);
+  --u: min(calc(100cqw / 1440), calc(100vh / 858));
+  --gap: 120;               /* heading's bottom (127.77 + 2 × 86.4 = 300.57) → top of the LZ; tunable */
+  --lw: 1317.645; --ink: 0; /* logo width (Figma px); its top-right corner sits at x 1381.6 (--X), y 461.6 */
+  --hg: 10;                 /* crosshair ↔ LZ padding (both rules), set by main.js */
+  --lg: 1327.645;           /* logo width + the gap to the crosshair's vertical rule */
+}
+.contact__stage { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+.contact__frame { position: relative; height: 100%; container-type: inline-size; }
+.contact__frame > * { position: absolute; }
+.contact__logo {
+  left: calc(1381.645 * var(--X) - var(--lw) * var(--u)); top: calc((300.57 + var(--gap)) * var(--u));
+  width: calc(var(--lw) * var(--u)); height: auto; aspect-ratio: 432.642 / 255.314; overflow: visible;
+}
+.contact__ink { fill: #000; opacity: var(--ink); }
+.contact__dots {
+  left: calc(275.07 * var(--X)); top: calc(217.96 * var(--u));
+  width: calc(889.86 * var(--X)); height: calc(1181.45 * var(--u));
+  --r: max(1.2px, calc(1.787 * var(--u))); /* 3.57px dots, 221.57 × 235.57 apart (Figma GRID_V2) */
+  background: radial-gradient(circle at var(--r) var(--r), #000 calc(var(--r) - 0.4px), transparent var(--r))
+    0 0 / calc(221.57 * var(--X)) calc(235.57 * var(--u)) repeat;
+}
+/* Crosshair: vertical rule just off the logo's top-left corner, on the fixed horizontal rule */
+.contact__vrule {
+  top: 0; bottom: 0; width: 1px; transform: translateX(-0.5px); background: var(--black-25);
+  left: calc(1381.645 * var(--X) - var(--lg) * var(--u));
+}
+/* Outer column rules: same place as .rules in the sections above */
+.contact__edge {
+  position: absolute; top: 0; bottom: 0; width: 1px; background: var(--black-25);
+  transform: translateX(-0.5px); pointer-events: none;
+}
+.contact__edge--l { left: var(--rail-l); }
+.contact__edge--r { right: var(--rail-r); transform: translateX(0.5px); }
+.contact__edge--m { left: calc(var(--rail-l) + (100% - var(--rail-l) - var(--rail-r)) / 3); opacity: 0; }
+.contact__edge--m.is-on { opacity: 1; }
+.contact__frame > .contact__hrule { left: 0; right: 0; top: calc((300.57 + var(--gap) - var(--hg)) * var(--u)); /* --hg above the LZ: the same padding as the vertical rule to its left */ height: 1px; background: rgba(0, 0, 0, calc(0.5 * var(--hline, 1))); }
+/* Copper corner: a zero-size point at the crosshair; the L's tip (the SVG's bottom-left)
+   sits on it, rotated 90° so it opens down-right, toward the logo (Route 2's .xbar-corner). */
+.contact__corner {
+  position: absolute; top: 0; width: 0; height: 0;
+  left: calc(1381.645 * var(--X) - var(--lg) * var(--u));
+  transform: rotate(90deg); transform-origin: 0 0;
+  opacity: var(--hline, 1); /* fades with the horizontal rule */
+}
+.contact__corner img { position: absolute; left: 0; bottom: 0; width: calc(25.0124 * var(--u)); height: auto; max-width: none; }
+.contact__eyebrow { left: calc(var(--rail-l) + var(--col-pad)); top: calc(74.33 * var(--u)); }
+.contact__title {
+  left: calc(var(--rail-l) + var(--col-pad)); top: calc(127.77 * var(--u)); width: calc(645.56 * var(--u));
+  font: 500 calc(96 * var(--u))/0.9 var(--font-display); letter-spacing: -0.01em; text-transform: uppercase; /* Heading/XXL */
+}
+.contact__lede {
+  left: calc(1063 * var(--X)); top: calc(127.77 * var(--u)); width: calc(293 * var(--u));
+  font: 400 max(16px, calc(23.807 * var(--u)))/1 var(--font-body); letter-spacing: -0.05em;
+}
+.contact__ctas { left: calc(1063 * var(--X)); top: calc(255.77 * var(--u)); flex-wrap: nowrap; }
+
+/* Dark variant (Figma 305:6213): dark ground, white type, light rules and dots; the LZ goes from
+   the photo to white (not black) as it lands. Remove .contact--dark in index.html for the beige one. */
+.contact--dark { background: var(--dark); color: #fff; }
+.contact--dark .contact__ink { fill: #fff; }
+.contact--dark .contact__dots {
+  background: radial-gradient(circle at var(--r) var(--r), #fff calc(var(--r) - 0.4px), transparent var(--r))
+    0 0 / calc(221.57 * var(--X)) calc(235.57 * var(--u)) repeat;
+}
+.contact--dark .contact__vrule, .contact--dark .contact__edge { background: rgba(255, 255, 255, 0.14); } /* as the other dark sections' rules */
+.contact--dark .contact__frame > .contact__hrule { background: rgba(255, 255, 255, calc(0.5 * var(--hline, 1))); }
+
+/* Parallax under the footer: text, buttons and the LZ drift up (main.js --drift); the grid stays put. */
+.contact__eyebrow, .contact__title, .contact__lede, .contact__ctas, .contact__logo { transform: translateY(var(--drift, 0px)); }
+
+/* The footer slides up over the pinned contact stage (desktop). */
+@media (min-width: 1024px) {
+  main:has(> .contact:last-child) + .footer { position: relative; z-index: 2; margin-top: -100vh; }
+}
+
+/* Tablet + mobile: no pin. Stacked, with the whole-LZ photo frame as the picture. */
+@media (max-width: 1023.98px) {
+  .contact { height: auto; }
+  .contact__stage { position: static; height: auto; overflow: visible; padding: 64px var(--gutter); }
+  .contact__frame { width: auto; height: auto; display: flex; flex-direction: column; gap: 28px; }
+  .contact__frame > * { position: static; }
+  .contact__dots, .contact__vrule, .contact__hrule, .contact__edge { display: none; }
+  .contact__title { width: auto; font-size: clamp(52px, 11vw, 100px); }
+  .contact__logo { order: 3; width: 100%; margin: 12px 0; }
+  .contact__lede { order: 4; width: auto; max-width: 360px; font-size: 20px; }
+  .contact__ctas { order: 5; flex-wrap: wrap; }
+
+  .sectors__grid { grid-template-columns: minmax(0, 1fr); padding-top: 64px; padding-bottom: 64px; row-gap: 32px; }
+  .sectors__intro, .sectors__media, .sectors__side { grid-column: 1; grid-row: auto; }
+  .sectors__intro { padding-inline: 0; max-width: 560px; }
+  .sectors__title { margin-top: 28px; }
+  .sectors__media { margin-inline: 0; }
+  .sectors__side { margin-top: 0; max-width: 424px; }
+  .sectors__ctas { margin-top: 32px; }
+
+  .engineer__carousel { grid-column: 1; --col: 340px; }
+  .engineer__cards { margin-right: calc(-1 * var(--gutter)); }
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+
+/* 2v3: sections parked while the contact section is mocked up; remove `hidden data-parked` in index.html to bring them back. */
+[data-parked] { display: none !important; }

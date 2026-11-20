@@ -1,0 +1,382 @@
+{
+  "version": 1,
+  "views": [
+    {
+      "name": "Assembled",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "explode": 0,
+        "secPos": 0.5,
+        "copperCount": 0,
+        "silverCount": 0
+      },
+      "parts": {
+        "right": true,
+        "middle": true,
+        "left": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": []
+    },
+    {
+      "name": "Doors open",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "explode": 0,
+        "secPos": 0.5,
+        "copperCount": 0,
+        "silverCount": 0,
+        "door0": 112,
+        "door1": 112,
+        "door2": 112
+      },
+      "parts": {
+        "right": true,
+        "middle": true,
+        "left": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": []
+    },
+    {
+      "name": "Exploded",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "explode": 1.13,
+        "secPos": 0.5,
+        "copperCount": 0,
+        "silverCount": 0
+      },
+      "parts": {
+        "right": true,
+        "middle": true,
+        "left": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": []
+    },
+    {
+      "name": "Front slice (25%)",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": true,
+        "explode": 0.915,
+        "secPos": 0.255,
+        "copperCount": 0,
+        "silverCount": 0
+      },
+      "parts": {
+        "right": true,
+        "middle": true,
+        "left": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": []
+    },
+    {
+      "name": "Back slice (25%)",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": true,
+        "secMode": "center",
+        "section": true,
+        "explode": 0.92,
+        "secPos": 0.647,
+        "copperCount": 0,
+        "silverCount": 0,
+        "breakdown": 0,
+        "bdSide": 0,
+        "bdLift": 0,
+        "objRot": 178,
+        "bgYaw": 146,
+        "lightAngle": -178
+      },
+      "parts": {
+        "right": true,
+        "right_(glass)": true,
+        "middle": true,
+        "middle_(glass)": true,
+        "left": true,
+        "left_(glass)": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          3.6318,
+          1.0867,
+          -5.1638
+        ],
+        "target": [
+          -0.0043,
+          1.6825,
+          0.0
+        ],
+        "fov": 45
+      }
+    },
+    {
+      "name": "Close-up \u00b7 Copper bus stack",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": true,
+        "secMode": "center",
+        "section": true,
+        "explode": 0,
+        "secPos": 0.092,
+        "copperCount": 82,
+        "silverCount": 6,
+        "camFill": 1.2
+      },
+      "parts": {
+        "right": true,
+        "middle": true,
+        "left": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          -2.08,
+          2.36,
+          -2.56
+        ],
+        "target": [
+          -0.8,
+          1.55,
+          -0.6
+        ]
+      }
+    },
+    {
+      "name": "Close-up \u00b7 Silver main bus",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": true,
+        "secMode": "center",
+        "section": true,
+        "explode": 0,
+        "secPos": 0.195,
+        "copperCount": 82,
+        "silverCount": 6,
+        "camFill": 0.8
+      },
+      "parts": {
+        "right": true,
+        "middle": true,
+        "left": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          0.62,
+          2.4,
+          -1.5
+        ],
+        "target": [
+          -0.03,
+          2.05,
+          -0.43
+        ]
+      }
+    },
+    {
+      "name": "Close-up \u00b7 Exterior vents",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": false,
+        "secMode": "center",
+        "section": false,
+        "explode": 0,
+        "secPos": 1,
+        "copperCount": 0,
+        "silverCount": 0
+      },
+      "parts": {
+        "right": true,
+        "middle": true,
+        "left": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          -1.55,
+          3.35,
+          2.05
+        ],
+        "target": [
+          -0.35,
+          2.85,
+          0.75
+        ]
+      }
+    },
+    {
+      "name": "Breakdown",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": true,
+        "secMode": "center",
+        "section": true,
+        "explode": 0,
+        "secPos": 0,
+        "copperCount": 0,
+        "silverCount": 0,
+        "breakdown": 0.435,
+        "bdSide": 0.315,
+        "objRot": 90,
+        "bgYaw": -126,
+        "lightAngle": -90
+      },
+      "parts": {
+        "right": true,
+        "right_(glass)": true,
+        "middle": true,
+        "middle_(glass)": true,
+        "left": true,
+        "left_(glass)": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          -5.1905,
+          1.7411,
+          -4.0502
+        ],
+        "target": [
+          -0.0043,
+          1.69,
+          0.0
+        ],
+        "fov": 42
+      }
+    },
+    {
+      "name": "Breakdown (lift)",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": true,
+        "secMode": "center",
+        "section": true,
+        "explode": 0,
+        "secPos": 0,
+        "copperCount": 0,
+        "silverCount": 0,
+        "breakdown": 0.435,
+        "bdSide": 0.315,
+        "objRot": 90,
+        "bgYaw": -126,
+        "lightAngle": -90,
+        "bdLift": 1
+      },
+      "parts": {
+        "right": true,
+        "right_(glass)": true,
+        "middle": true,
+        "middle_(glass)": true,
+        "left": true,
+        "left_(glass)": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          -6.643,
+          2.765,
+          -5.184
+        ],
+        "target": [
+          -0.0043,
+          2.7,
+          0.0
+        ],
+        "fov": 42
+      }
+    },
+    {
+      "name": "Hero",
+      "controls": {
+        "explodeDir": "xz",
+        "secAxis": "z",
+        "secFlip": true,
+        "secMode": "center",
+        "section": true,
+        "explode": 0,
+        "secPos": 0,
+        "copperCount": 82,
+        "silverCount": 6,
+        "breakdown": 0,
+        "bdSide": 0,
+        "objRot": 180,
+        "bgYaw": -180,
+        "lightAngle": -180,
+        "bdLift": 0,
+        "bdRow": 1,
+        "bdRowFan": 32,
+        "bdRowCore": 33,
+        "bdRowGap": 100,
+        "bdRowWings": 19,
+        "bgStyle": "cyc-copper"
+      },
+      "parts": {
+        "right": true,
+        "right_(glass)": true,
+        "middle": true,
+        "middle_(glass)": true,
+        "left": true,
+        "left_(glass)": true,
+        "RDP-ARM-600-2": true
+      },
+      "metalOverrides": {},
+      "hiddenPieces": [],
+      "camera": {
+        "position": [
+          -0.0289,
+          2.0879,
+          -14.8837
+        ],
+        "target": [
+          -0.0042,
+          2.25,
+          0.0
+        ],
+        "fov": 30
+      },
+      "rev": 4
+    }
+  ]
+}

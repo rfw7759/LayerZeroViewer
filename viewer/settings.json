@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "model": "models/rdp-600.glb",
+  "controls": {
+    "matMode": "paint",
+    "shading": "smooth",
+    "wire": false,
+    "xray": false,
+    "color": "#000000",
+    "metal": 0.6,
+    "rough": 0.35,
+    "bgStyle": "cyc-dark",
+    "bgYaw": -36,
+    "bgLight": 1,
+    "bgCrease": 0.5,
+    "bg": "#1b1d22",
+    "grid": false,
+    "axes": false,
+    "env": 0.15,
+    "spin": false,
+    "cam": "persp",
+    "lightPreset": "glow",
+    "lightFollow": false,
+    "lightShow": false,
+    "lightAngle": 0,
+    "camFill": 0,
+    "lightPower": 1,
+    "exposure": 1.1,
+    "shadows": true,
+    "shadowStrength": 0.5,
+    "shadowSoft": 6.6,
+    "explode": 0,
+    "explodeDir": "xz",
+    "section": true,
+    "secAxis": "z",
+    "secPos": 1,
+    "secFlip": false,
+    "secMode": "center",
+    "copperColor": "#d3633d",
+    "copperRough": 0.57,
+    "copperCount": 0,
+    "silverColor": "#b3b3b3",
+    "silverGrad": 0.63,
+    "silverRough": 0.35,
+    "silverCount": 0,
+    "clickMode": "inspect",
+    "camFov": 45,
+    "renderStyle": "shaded",
+    "bpInk": "#000000",
+    "bpPaper": "#f1efeb",
+    "bpWeight": 1,
+    "bpCrease": 30,
+    "bpDepth": 0.01,
+    "bpMinSize": 0,
+    "bpQuality": "2",
+    "bpGrid": true,
+    "bpTint": false,
+    "objRot": 180,
+    "breakdown": 0,
+    "bdSide": 0,
+    "bdLift": 0,
+    "shadowFade": 0.36,
+    "door0": 0,
+    "door1": 0,
+    "door2": 0,
+    "door3": 0
+  },
+  "camera": {
+    "type": "persp",
+    "position": [
+      -3.5023,
+      1.2828,
+      5.2711
+    ],
+    "target": [
+      -0.0043,
+      1.6823,
+      0
+    ],
+    "zoom": 1
+  },
+  "parts": {
+    "right": true,
+    "middle": true,
+    "left": true,
+    "RDP-ARM-600-2": true
+  },
+  "lights": {
+    "preset": "glow",
+    "head": 0,
+    "hemi": [
+      0.06,
+      "#9fb0c8",
+      "#0d0e10"
+    ],
+    "key": {
+      "on": true,
+      "int": 2.35,
+      "color": "#e2e9f2",
+      "az": 33,
+      "el": 3
+    },
+    "fill": {
+      "on": true,
+      "int": 1.3,
+      "color": "#cdd7e6",
+      "az": -100,
+      "el": 32
+    },
+    "rim": {
+      "on": true,
+      "int": 1.6,
+      "color": "#b9c8e0",
+      "az": -160,
+      "el": 24
+    },
+    "kick": {
+      "on": false,
+      "int": 1.5,
+      "color": "#ffffff",
+      "az": 100,
+      "el": 8
+    },
+    "top": {
+      "on": true,
+      "int": 0.5,
+      "color": "#ffffff",
+      "az": 0,
+      "el": 86
+    },
+    "spot": {
+      "on": false,
+      "int": 1.5,
+      "color": "#ffffff",
+      "az": 20,
+      "el": 70
+    },
+    "glow": {
+      "on": true,
+      "int": 40,
+      "color": "#ff6a1f",
+      "h": 0.2,
+      "pool": 0.75
+    },
+    "glowExtra": [
+      {
+        "on": true,
+        "int": 26,
+        "color": "#ff6a1f",
+        "h": 0.95
+      }
+    ],
+    "extra": [
+      {
+        "on": true,
+        "int": 1.65,
+        "color": "#ffffff",
+        "az": -140,
+        "el": 6
+      },
+      {
+        "on": true,
+        "int": 1.15,
+        "color": "#ffffff",
+        "az": 38,
+        "el": 10
+      }
+    ]
+  },
+  "metalOverrides": {},
+  "hiddenPieces": []
+}

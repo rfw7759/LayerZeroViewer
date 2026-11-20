@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="140.915" height="140.915" viewBox="0 0 140.915 140.915" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="dial">
+<mask id="stroke0_0_7" fill="white">
+<path d="M70.4576 140.915C109.37 140.915 140.915 109.37 140.915 70.4576C140.915 31.5449 109.37 0 70.4576 0C31.5449 0 0 31.5449 0 70.4576C0 109.37 31.5449 140.915 70.4576 140.915Z"/>
+</mask>
+<path id="Vector" d="M140.915 70.4576C140.915 109.37 109.37 140.915 70.4576 140.915C31.5449 140.915 0 109.37 0 70.4576C0 31.5449 31.5449 0 70.4576 0C109.37 0 140.915 31.5449 140.915 70.4576Z" stroke-width="2" stroke="black" mask="url(#stroke0_0_7)"/>
+</g>
+</svg>

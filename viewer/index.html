@@ -1,0 +1,2785 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Model Viewer</title>
+<style>
+  :root { --bg:#1b1d22; --panel:rgba(22,24,29,.88); --fg:#e6e8ec; --muted:#9aa0aa; --accent:#5aa9ff; --line:rgba(255,255,255,.08); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; width:100vw; height:100vh; overflow:hidden; background:var(--bg); color:var(--fg);
+    font:13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #app { position:fixed; inset:0; width:100vw; height:100vh; }
+  canvas { display:block; width:100vw !important; height:100vh !important; }
+
+  #panel { position:fixed; top:12px; right:12px; width:240px; max-height:calc(100vh - 24px); overflow:auto;
+    background:var(--panel); backdrop-filter:blur(8px); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  #panel h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0; font-weight:600; }
+  /* accordion */
+  #panel .sec { border-bottom:1px solid var(--line); }
+  #panel .sec:last-child { border-bottom:none; }
+  #panel .sec > h2 { display:flex; align-items:center; justify-content:space-between; padding:9px 2px; cursor:pointer; user-select:none; }
+  #panel .sec > h2:hover { color:var(--fg); }
+  #panel .sec > h2::after { content:''; width:6px; height:6px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor;
+    transform:rotate(-45deg); transition:transform .15s; margin-right:4px; }
+  #panel .sec.open > h2 { color:var(--fg); }
+  #panel .sec.open > h2::after { transform:rotate(45deg); }
+  #panel .sec-body { display:none; padding:0 0 10px; }
+  #panel .sec.open > .sec-body { display:block; }
+  #panel { padding:6px 12px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:3px 0; }
+  .row label { cursor:pointer; flex:1; }
+  .row input[type=range] { width:110px; }
+  .stopGroup { margin:8px 0 2px; font-size:11px; font-weight:600; opacity:.7; }
+  .stopSwatch { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; box-shadow:0 0 0 1px rgba(255,255,255,.3); }
+  .btns { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px; }
+  button { background:rgba(255,255,255,.07); color:var(--fg); border:1px solid var(--line); border-radius:6px;
+    padding:6px 8px; font:inherit; cursor:pointer; }
+  button:hover { background:rgba(255,255,255,.14); }
+  button:disabled { opacity:.35; cursor:default; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px; }
+  .chip { padding:3px 8px 3px 6px; font-size:11px; border-radius:999px; display:inline-flex; align-items:center; gap:5px; }
+  .chip .dot { width:8px; height:8px; border-radius:50%; box-shadow:0 0 0 1px rgba(255,255,255,.25) inset; }
+  .chip.off { opacity:.45; }
+  .chip.active { border-color:var(--accent); background:rgba(90,169,255,.2); opacity:1; }
+  input[type=color] { width:32px; height:22px; border:none; background:none; padding:0; cursor:pointer; }
+  select { background:#2a2d34; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }
+  #parts .row { font-size:12px; }
+  .val { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .view-row { display:flex; gap:6px; margin-bottom:6px; }
+  .view-row .apply { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .view-row .apply.active { border-color:var(--accent); }
+  .view-row .del { width:28px; padding:6px 0; color:var(--muted); }
+  #toggle { position:fixed; top:12px; right:12px; display:none; }
+
+  #stats { position:fixed; left:12px; bottom:12px; color:var(--muted); font:11px/1.5 ui-monospace, Menlo, monospace;
+    background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; pointer-events:none; }
+  #help { position:fixed; left:12px; top:12px; color:var(--muted); font-size:11px; background:var(--panel);
+    border:1px solid var(--line); border-radius:8px; padding:6px 10px; pointer-events:none; }
+
+  #loader { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
+    background:var(--bg); z-index:10; transition:opacity .4s; }
+  #loader .bar { width:280px; height:4px; background:rgba(255,255,255,.1); border-radius:2px; overflow:hidden; }
+  #loader .fill { height:100%; width:0; background:var(--accent); transition:width .15s; }
+  #loader .msg { color:var(--muted); font-size:12px; }
+  #drop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; font-size:18px;
+    background:rgba(90,169,255,.15); border:3px dashed var(--accent); z-index:20; pointer-events:none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="loader"><div class="msg" id="loadMsg">Loading model…</div><div class="bar"><div class="fill" id="loadFill"></div></div></div>
+<div id="drop">Drop a .glb / .gltf / .obj / .stl file</div>
+<div id="help">Left-drag: orbit · Right-drag: pan · Scroll: zoom · Click: pick piece · Double-click: focus point · F: frame · H: hide UI</div>
+<div id="stats"></div>
+
+<div id="panel">
+  <div class="row" style="padding:8px 2px 9px;border-bottom:1px solid var(--line)"><label for="modelSel" style="font-weight:600">Model</label><select id="modelSel" style="max-width:165px"></select></div>
+  <h2>Object</h2>
+  <div class="row"><label for="objRot">Rotation <span class="val" id="objRotVal"></span></label><input type="range" id="objRot" min="-180" max="180" step="1" value="0" /></div>
+  <div class="btns"><button id="objFlip" style="grid-column:span 2">Turn 180°</button></div>
+
+  <h2>Display</h2>
+  <div class="row" id="matModeRow" style="display:none"><label for="matMode">Materials</label>
+    <select id="matMode"><option value="file">From file</option><option value="paint">File + custom paint</option><option value="single">Single color</option></select></div>
+  <div class="row"><label for="renderStyle">Style</label>
+    <select id="renderStyle"><option value="shaded">Shaded</option><option value="blueprint">Blueprint</option></select></div>
+  <div class="row"><label for="shading">Shading</label>
+    <select id="shading"><option value="smooth">Smooth</option><option value="flat">Flat</option></select></div>
+  <div class="row"><label for="wire">Wireframe</label><input type="checkbox" id="wire" /></div>
+  <div class="row"><label for="xray">X-ray</label><input type="checkbox" id="xray" /></div>
+  <div class="row"><label for="color">Color</label><input type="color" id="color" value="#000000" /></div>
+  <div class="row"><label for="metal">Metalness</label><input type="range" id="metal" min="0" max="1" step="0.01" value="0.6" /></div>
+  <div class="row"><label for="rough">Roughness</label><input type="range" id="rough" min="0" max="1" step="0.01" value="0.35" /></div>
+
+  <h2>Scene</h2>
+  <div class="row"><label for="bgStyle">Backdrop</label>
+    <select id="bgStyle"><option value="solid">Solid color</option><option value="copper">Copper glow</option>
+      <option value="studio">Studio white</option><option value="silver">Silver haze</option><option value="graphite">Graphite</option><option value="grad-slate">Slate gradient</option><option value="grad-teal">Teal gradient</option>
+      <optgroup label="Studio paper sweep (3D, lit)"><option value="cyc-dark">Dark studio</option><option value="cyc-copper">Copper paper</option><option value="cyc-white" selected>White paper</option>
+      <option value="cyc-silver">Silver satin</option><option value="cyc-graphite">Graphite paper</option><option value="cyc-slate">Slate paper</option><option value="cyc-teal">Teal paper</option></optgroup></select></div>
+  <div id="gradRows" style="display:none">
+    <div id="gradRowsSlate">
+      <div class="row"><label for="gradDirSlate">Gradient direction</label><select id="gradDirSlate"><option value="v" selected>Vertical</option><option value="h">Horizontal</option></select></div>
+      <div class="row"><label for="gradSlate0"><i class="stopSwatch" style="background:#43545E"></i>Color 1 <span class="val" id="gradSlate0Val"></span></label><input type="range" id="gradSlate0" min="0" max="100" step="1" value="0" /></div>
+      <div class="row"><label for="gradSlate1"><i class="stopSwatch" style="background:#7897AA"></i>Color 2 <span class="val" id="gradSlate1Val"></span></label><input type="range" id="gradSlate1" min="0" max="100" step="1" value="41" /></div>
+      <div class="row"><label for="gradSlate2"><i class="stopSwatch" style="background:#FFFFFF"></i>Color 3 <span class="val" id="gradSlate2Val"></span></label><input type="range" id="gradSlate2" min="0" max="100" step="1" value="100" /></div>
+    </div>
+    <div id="gradRowsTeal">
+      <div class="row"><label for="gradDirTeal">Gradient direction</label><select id="gradDirTeal"><option value="v">Vertical</option><option value="h" selected>Horizontal</option></select></div>
+      <div class="row"><label for="gradTeal0"><i class="stopSwatch" style="background:#3D6B6A"></i>Color 1 <span class="val" id="gradTeal0Val"></span></label><input type="range" id="gradTeal0" min="0" max="100" step="1" value="0" /></div>
+      <div class="row"><label for="gradTeal1"><i class="stopSwatch" style="background:#A3BEBD"></i>Color 2 <span class="val" id="gradTeal1Val"></span></label><input type="range" id="gradTeal1" min="0" max="100" step="1" value="56" /></div>
+      <div class="row"><label for="gradTeal2"><i class="stopSwatch" style="background:#FFFFFF"></i>Color 3 <span class="val" id="gradTeal2Val"></span></label><input type="range" id="gradTeal2" min="0" max="100" step="1" value="100" /></div>
+    </div>
+  </div>
+  <div id="copperRows" style="display:none"></div>
+  <div class="row"><label for="bgYaw">Sweep angle</label><input type="range" id="bgYaw" min="-180" max="180" step="1" value="0" /></div>
+  <div class="row"><label for="bgLight">Backdrop light</label><input type="range" id="bgLight" min="0" max="3" step="0.01" value="1" /></div>
+  <div class="row"><label for="bgCrease">Paper creases</label><input type="range" id="bgCrease" min="0" max="1" step="0.01" value="0.5" /></div>
+  <div class="btns"><button id="bgFace" style="grid-column:span 2">Turn sweep to face camera</button></div>
+  <div class="row"><label for="bg">Solid color</label><input type="color" id="bg" value="#1b1d22" /></div>
+  <div class="row"><label for="grid">Grid</label><input type="checkbox" id="grid" /></div>
+  <div class="row"><label for="axes">Axes</label><input type="checkbox" id="axes" /></div>
+  <div class="row"><label for="env">Env. light</label><input type="range" id="env" min="0" max="3" step="0.05" value="1.8" /></div>
+  <div class="row"><label for="spin">Auto-rotate</label><input type="checkbox" id="spin" /></div>
+  <div class="row"><label for="cam">Camera</label>
+    <select id="cam"><option value="persp">Perspective</option><option value="ortho">Orthographic</option></select></div>
+
+  <h2>Blueprint</h2>
+  <div class="row"><label for="bpInk">Ink</label><input type="color" id="bpInk" value="#000000" /></div>
+  <div class="row"><label for="bpPaper">Paper</label><input type="color" id="bpPaper" value="#f1efeb" /></div>
+  <div class="row"><label for="bpWeight">Line weight</label><input type="range" id="bpWeight" min="0.5" max="4" step="0.5" value="1" /></div>
+  <div class="row"><label for="bpCrease">Crease angle</label><input type="range" id="bpCrease" min="5" max="85" step="1" value="30" /></div>
+  <div class="row"><label for="bpDepth">Depth edges</label><input type="range" id="bpDepth" min="0.001" max="0.08" step="0.001" value="0.01" /></div>
+  <div class="row"><label for="bpMinSize">Hide parts &lt; <span class="val" id="bpMinSizeVal"></span></label><input type="range" id="bpMinSize" min="0" max="150" step="1" value="0" /></div>
+  <div class="row"><label for="bpQuality">Smoothing</label>
+    <select id="bpQuality"><option value="1">Off</option><option value="2" selected>2× (sharp)</option><option value="3">3× (smoothest)</option></select></div>
+  <div class="row"><label for="bpGrid">Paper grid</label><input type="checkbox" id="bpGrid" checked /></div>
+  <div class="row"><label for="bpTint">Tint metals</label><input type="checkbox" id="bpTint" /></div>
+  <div class="btns"><button id="exportSvg" style="grid-column:span 2">Export SVG</button></div>
+  <div id="svgMsg" style="color:var(--muted);font-size:11px;margin-top:6px;min-height:15px"></div>
+
+  <h2>Lighting</h2>
+  <div class="row"><label for="lightPreset">Preset</label>
+    <select id="lightPreset"><option value="studio">Studio</option><option value="cinematic">Cinematic</option><option value="dramatic">Dramatic</option>
+      <option value="sunset">Copper sunset</option><option value="glow">Interior glow (dark studio)</option><option value="rim">Rim / silhouette</option><option value="spot">Spotlight</option></select></div>
+  <div class="row"><label for="lightFollow">Lights follow camera</label><input type="checkbox" id="lightFollow" /></div>
+  <div class="row"><label for="lightShow">Show lights</label><input type="checkbox" id="lightShow" /></div>
+  <div style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0">
+    <div style="color:var(--muted);font-size:11px;margin-bottom:4px">Edit light</div>
+    <div id="lightChips" class="chips"></div>
+    <div class="row" style="display:none"><label for="lightSel">Edit light</label>
+      <select id="lightSel"><option value="key">Key (shadows)</option><option value="fill">Fill</option><option value="rim">Rim</option>
+        <option value="kick">Kicker</option><option value="top">Top</option><option value="spot">Spot (shadows)</option></select></div>
+    <div class="row"><label for="lOn">On</label><input type="checkbox" id="lOn" /></div>
+    <div class="row"><label for="lInt">Intensity <span class="val" id="lIntVal"></span></label><input type="range" id="lInt" min="0" max="12" step="0.05" value="1" /></div>
+    <div class="row"><label for="lAz">Angle <span class="val" id="lAzVal"></span></label><input type="range" id="lAz" min="-180" max="180" step="1" value="0" /></div>
+    <div class="row"><label for="lEl">Height <span class="val" id="lElVal"></span></label><input type="range" id="lEl" min="-10" max="90" step="1" value="30" /></div>
+    <div class="row"><label for="lColor">Color</label><input type="color" id="lColor" value="#ffffff" /></div>
+    <div class="btns"><button id="lAdd">+ Add light</button><button id="lRemove" disabled>Remove</button></div>
+    <div style="color:var(--muted);font-size:10.5px;margin-top:2px">Angle: 0° = back (+Z) side, 180° = door side — or, with “Lights follow camera”, 0° = from the camera. Height: 0° = level, 90° = overhead. “Light angle” below turns the whole rig.</div>
+  </div>
+  <div style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:6px 0">
+    <div style="color:var(--muted);font-size:11px;margin-bottom:4px">Interior glow</div>
+    <div id="glowChips" class="chips"></div>
+    <div class="row"><label for="gOn">On</label><input type="checkbox" id="gOn" /></div>
+    <div class="row"><label for="gInt">Glow strength <span class="val" id="gIntVal"></span></label><input type="range" id="gInt" min="0" max="120" step="0.5" value="30" /></div>
+    <div class="row"><label for="gH">Glow height <span class="val" id="gHVal"></span></label><input type="range" id="gH" min="0" max="1" step="0.01" value="0.3" /></div>
+    <div class="row"><label for="gColor">Glow color</label><input type="color" id="gColor" value="#ff7a2a" /></div>
+    <div class="row"><label for="gPool">Floor glow <span class="val" id="gPoolVal"></span></label><input type="range" id="gPool" min="0" max="1.5" step="0.01" value="0.6" /></div>
+    <div class="btns"><button id="gAdd">+ Add glow</button><button id="gRemove" disabled>Remove</button></div>
+    <div style="color:var(--muted);font-size:10.5px;margin-top:4px">Warm light sources inside the cabinet. Glow 1 also drives the floor glow.</div>
+  </div>
+  <div class="row"><label for="lightAngle">Light angle</label><input type="range" id="lightAngle" min="-180" max="180" step="1" value="0" /></div>
+  <div class="row"><label for="camFill">Camera fill</label><input type="range" id="camFill" min="0" max="2" step="0.01" value="0" /></div>
+  <div class="row"><label for="lightPower">Light power</label><input type="range" id="lightPower" min="0" max="2.5" step="0.01" value="1" /></div>
+  <div class="row"><label for="exposure">Exposure</label><input type="range" id="exposure" min="0.3" max="2" step="0.01" value="1" /></div>
+  <div class="row"><label for="shadows">Shadows</label><input type="checkbox" id="shadows" checked /></div>
+  <div class="row"><label for="shadowStrength">Floor shadow</label><input type="range" id="shadowStrength" min="0" max="1" step="0.01" value="0.5" /></div>
+  <div class="row"><label for="shadowSoft">Softness</label><input type="range" id="shadowSoft" min="0" max="24" step="0.1" value="6.6" /></div>
+  <div class="row"><label for="shadowFade">Shadow fade</label><input type="range" id="shadowFade" min="0" max="1" step="0.01" value="0.36" /></div>
+
+  <h2>Exploded view</h2>
+  <div class="row"><label for="explode">Amount</label><input type="range" id="explode" min="0" max="2" step="0.005" value="1.13" /></div>
+  <div class="row"><label for="explodeDir">Direction</label>
+    <select id="explodeDir"><option value="all">All axes</option><option value="xz" selected>Horizontal</option><option value="y">Vertical</option>
+      <option value="x">X only</option><option value="z">Z only</option></select></div>
+
+  <h2>Doors</h2>
+  <div class="row" id="doorRow0" style="display:none"><label for="door0"><span id="doorLabel0"></span> <span class="val" id="door0Val"></span></label><input type="range" id="door0" min="0" max="170" step="1" value="0" /></div>
+  <div class="row" id="doorRow1" style="display:none"><label for="door1"><span id="doorLabel1"></span> <span class="val" id="door1Val"></span></label><input type="range" id="door1" min="0" max="170" step="1" value="0" /></div>
+  <div class="row" id="doorRow2" style="display:none"><label for="door2"><span id="doorLabel2"></span> <span class="val" id="door2Val"></span></label><input type="range" id="door2" min="0" max="170" step="1" value="0" /></div>
+  <div class="row" id="doorRow3" style="display:none"><label for="door3"><span id="doorLabel3"></span> <span class="val" id="door3Val"></span></label><input type="range" id="door3" min="0" max="170" step="1" value="0" /></div>
+  <div class="btns"><button id="doorsOpen">Open all</button><button id="doorsClose">Close all</button></div>
+
+  <h2>Breakdown</h2>
+  <div class="row"><label for="breakdown">Front to back <span class="val" id="breakdownVal"></span></label><input type="range" id="breakdown" min="0" max="2" step="0.005" value="0" /></div>
+  <div class="row"><label for="bdSide">Side to side <span class="val" id="bdSideVal"></span></label><input type="range" id="bdSide" min="0" max="2" step="0.005" value="0" /></div>
+  <div class="row"><label for="bdLift">Lift <span class="val" id="bdLiftVal"></span></label><input type="range" id="bdLift" min="0" max="2" step="0.005" value="0" /></div>
+  <div class="row"><label for="bdRow">Line-up <span class="val" id="bdRowVal"></span></label><input type="range" id="bdRow" min="0" max="1" step="0.005" value="0" /></div>
+  <div class="row"><label for="bdRowGap">Line-up spacing <span class="val" id="bdRowGapVal"></span></label><input type="range" id="bdRowGap" min="20" max="120" step="0.5" value="100" /></div>
+  <div class="row"><label for="bdRowWings">Wings in <span class="val" id="bdRowWingsVal"></span></label><input type="range" id="bdRowWings" min="0" max="100" step="0.5" value="0" /></div>
+  <div class="row"><label for="bdRowFan">Line-up turn <span class="val" id="bdRowFanVal"></span></label><input type="range" id="bdRowFan" min="0" max="60" step="0.5" value="0" /></div>
+  <div class="row"><label for="bdRowCore">Core turn <span class="val" id="bdRowCoreVal"></span></label><input type="range" id="bdRowCore" min="-45" max="45" step="0.5" value="0" /></div>
+  <div id="bdGroups" style="color:var(--muted);font-size:10.5px;margin-top:2px"></div>
+
+  <h2>Section cut</h2>
+  <div class="row"><label for="section">Enable</label><input type="checkbox" id="section" checked /></div>
+  <div class="row"><label for="secAxis">Axis</label>
+    <select id="secAxis"><option value="x">X</option><option value="y">Y</option><option value="z" selected>Z</option></select></div>
+  <div class="row"><label for="secPos">Position</label><input type="range" id="secPos" min="0" max="1" step="0.001" value="1" /></div>
+  <div class="row"><label for="secFlip">Flip side</label><input type="checkbox" id="secFlip" /></div>
+  <div class="row"><label for="secMode">Remove piece if</label>
+    <select id="secMode"><option value="center">Center is past</option><option value="any">Any part past</option>
+      <option value="all">Fully past</option></select></div>
+
+  <h2>Metals &amp; pieces</h2>
+  <div class="row"><label for="copperColor">Copper color</label><input type="color" id="copperColor" value="#d3633d" /></div>
+  <div class="row"><label for="copperRough">Copper rough.</label><input type="range" id="copperRough" min="0" max="1" step="0.01" value="0.57" /></div>
+  <div class="row"><label for="copperCount">Copper parts <span class="val" id="copperCountVal"></span></label><input type="range" id="copperCount" min="0" max="0" step="1" value="0" /></div>
+  <div class="row"><label for="silverColor">Silver color</label><input type="color" id="silverColor" value="#b3b3b3" /></div>
+  <div class="row"><label for="silverGrad">Silver gradient</label><input type="range" id="silverGrad" min="0" max="1" step="0.01" value="0.63" /></div>
+  <div class="row"><label for="silverRough">Silver rough.</label><input type="range" id="silverRough" min="0" max="1" step="0.01" value="0.35" /></div>
+  <div class="row"><label for="silverCount">Silver parts <span class="val" id="silverCountVal"></span></label><input type="range" id="silverCount" min="0" max="0" step="1" value="0" /></div>
+  <div class="row"><label for="clickMode">Click piece to</label>
+    <select id="clickMode"><option value="inspect">Inspect</option><option value="copper">Toggle copper</option>
+      <option value="silver">Toggle silver</option><option value="hide">Hide</option><option value="isolate">Isolate</option></select></div>
+  <div class="btns">
+    <button id="autoCopper">Auto metals</button><button id="clearCopper">Clear metals</button>
+    <button id="unhideAll" style="grid-column:span 2">Show all pieces</button>
+  </div>
+  <div id="pieceInfo" style="color:var(--muted);font-size:11px;margin-top:6px;min-height:15px"></div>
+
+  <h2>Saved views</h2>
+  <div id="viewList"></div>
+  <div class="row" style="margin-top:4px">
+    <input type="text" id="viewName" placeholder="View name" style="flex:1;min-width:0;background:#2a2d34;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit" />
+    <button id="saveView">Save</button>
+  </div>
+  <div class="row"><label for="viewCam">Save camera angle too</label><input type="checkbox" id="viewCam" /></div>
+  <div class="btns">
+    <button id="copyViews">Copy views</button><button id="downloadViews">Download</button>
+  </div>
+  <div id="viewsMsg" style="color:var(--muted);font-size:11px;margin-top:6px;min-height:15px"></div>
+
+  <h2>Settings</h2>
+  <div class="btns">
+    <button id="copySettings">Copy JSON</button><button id="saveSettings">Download</button>
+    <button id="loadSettings" style="grid-column:span 2">Load JSON…</button>
+  </div>
+  <input type="file" id="settingsFile" accept=".json,application/json" style="display:none" />
+  <div id="settingsMsg" style="color:var(--muted);font-size:11px;margin-top:6px;min-height:15px"></div>
+
+  <h2>Camera</h2>
+  <div class="row"><label for="camFov">Lens (FOV) <span class="val" id="camFovVal"></span></label><input type="range" id="camFov" min="12" max="80" step="0.5" value="45" /></div>
+  <div class="row"><label for="camAz">Orbit angle <span class="val" id="camAzVal"></span></label><input type="range" id="camAz" min="-180" max="180" step="0.5" value="0" /></div>
+  <div class="row"><label for="camEl">Height angle <span class="val" id="camElVal"></span></label><input type="range" id="camEl" min="-10" max="89" step="0.5" value="10" /></div>
+  <div class="row"><label for="camDist">Distance <span class="val" id="camDistVal"></span></label><input type="range" id="camDist" min="0.5" max="30" step="0.01" value="7" /></div>
+  <div class="row"><label for="camPan">Pan left/right <span class="val" id="camPanVal"></span></label><input type="range" id="camPan" min="-10" max="10" step="0.01" value="0" /></div>
+  <div class="row"><label for="camTgtY">Aim height <span class="val" id="camTgtYVal"></span></label><input type="range" id="camTgtY" min="0" max="4" step="0.01" value="1.7" /></div>
+  <div style="color:var(--muted);font-size:10.5px;margin-top:2px">These follow the camera as you orbit. To change a saved view: open it, adjust, then click ↻ on that view.</div>
+
+  <h2>Export</h2>
+  <div class="row"><label for="pngScale">PNG size</label>
+    <select id="pngScale"><option value="1">1× screen</option><option value="2" selected>2×</option><option value="3">3×</option><option value="4">4×</option></select></div>
+  <div class="btns"><button id="exportPng" style="grid-column:span 2">Export PNG</button></div>
+  <div id="pngMsg" style="color:var(--muted);font-size:11px;margin-top:6px;min-height:15px"></div>
+
+  <h2>Views</h2>
+  <div class="btns">
+    <button data-view="iso">Iso</button><button data-view="front">Front</button>
+    <button data-view="top">Top</button><button data-view="right">Right</button>
+    <button data-view="back">Back</button><button data-view="left">Left</button>
+    <button id="frame" style="grid-column:span 2">Frame (F)</button>
+  </div>
+
+  <h2>Parts</h2>
+  <div id="parts"></div>
+</div>
+
+<script>
+// Accordion: group each panel heading with the controls under it; all sections start collapsed.
+(() => {
+  const panel = document.getElementById('panel');
+  const kids = [...panel.children];
+  let sec = null, body = null;
+  for (const el of kids) {
+    if (el.tagName === 'H2') {
+      sec = document.createElement('div'); sec.className = 'sec';
+      body = document.createElement('div'); body.className = 'sec-body';
+      panel.insertBefore(sec, el);
+      sec.append(el, body);
+      el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0'); el.setAttribute('aria-expanded', 'false');
+      el.addEventListener('click', ((s, h) => () => { const open = s.classList.toggle('open'); h.setAttribute('aria-expanded', open); })(sec, el));
+      el.addEventListener('keydown', ((h) => (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); h.click(); } })(el));
+    } else if (body) body.appendChild(el);
+  }
+})();
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// Each model has its own default settings and saved views. fileMaterials = the GLB carries per-part colours and finishes.
+const MODELS = [
+  { id: 'rdp', name: 'RDP-ARM-600-2', file: 'models/rdp-600.glb', settings: 'settings.json', views: 'views.json', viewsKey: 'pdu-viewer.savedViews.v1', fileMaterials: true, guessMetals: true,
+    breakdown: { doorMesh: /^(left|middle|right)/, deadBand: [-0.63, -0.55], rearZ: 0.154 } },
+  { id: 'rdp800', name: 'RDP-ARM-800-1', file: 'models/rdp-800.glb', settings: 'settings-rdp800.json', views: 'views-rdp800.json', viewsKey: 'pdu-viewer.savedViews.rdp800.v1', fileMaterials: true,
+    breakdown: { doorMesh: /^Doors_/, deadBand: [-0.63, -0.55], rearZ: 0.154 } },
+  { id: 'rdp1600', name: 'RDP-ARM-1600-2', file: 'models/rdp-1600.glb', settings: 'settings-rdp1600.json', views: 'views-rdp1600.json', viewsKey: 'pdu-viewer.savedViews.rdp1600.v1', fileMaterials: true,
+    breakdown: { doorMesh: /^Doors_/, deadBand: [-0.63, -0.55], rearZ: 0.154 } },
+  { id: 'sl1', name: 'Series 70 eRPP-SL1', file: 'models/sl1.glb', settings: 'settings-sl1.json', views: 'views-sl1.json', viewsKey: 'pdu-viewer.savedViews.sl1.v1', fileMaterials: true,
+    breakdown: { doorMesh: /^Doors_/, doorZ: -0.108, shellSpan: 0.85, doorHinge: { x: 0.276, z: -0.142 }, deadHinge: { x: 0.2495, z: -0.0935, belowZ: -0.03 } } },
+];
+const urlParams = new URLSearchParams(location.search);
+const MODEL = MODELS.find((m) => m.id === urlParams.get('model')) || MODELS[0];
+const MODEL_URL = MODEL.file;
+const $ = (id) => document.getElementById(id);
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+$('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color($('bg').value);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+// ---------- light rig (fixed in world; shadows re-render only when something changes) ----------
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+const markShadows = () => (renderer.shadowMap.needsUpdate = true);
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.2);
+keyLight.shadow.mapSize.set(4096, 4096);
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.normalBias = 0.01;
+const rimLight = new THREE.DirectionalLight(0xffffff, 0);
+const spotLight = new THREE.SpotLight(0xffffff, 0, 0, 0.42, 0.65, 0);
+spotLight.shadow.mapSize.set(4096, 4096);
+spotLight.shadow.bias = -0.0004;
+spotLight.shadow.normalBias = 0.01;
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 0.4);
+const fillLight = new THREE.DirectionalLight(0xffffff, 0);  // soft fill, no shadow
+const kickLight = new THREE.DirectionalLight(0xffffff, 0);  // low side kicker for edge accents
+const topLight = new THREE.DirectionalLight(0xffffff, 0);   // overhead
+const headLight = new THREE.DirectionalLight(0xffffff, 0);  // follows the camera: lights whatever faces you
+scene.add(keyLight, keyLight.target, rimLight, rimLight.target, spotLight, spotLight.target, hemiLight,
+  fillLight, fillLight.target, kickLight, kickLight.target, topLight, topLight.target, headLight, headLight.target);
+
+// az/el in degrees (az 0 = +Z side of the model), intensities are multiplied by "Light power"
+const OFF = [0, '#ffffff', 0, 0];
+const LIGHT_PRESETS = {
+  // warm raking key from front-left/above, cool fill on the near faces, bright rim behind, copper kicker on the right edges
+  cinematic: { env: 0.7, exposure: 1.05, hemi: [0.1, '#ffffff', '#2a1a14'], head: 0.25,
+              key: [4.5, '#fff0e0', -70, 38], fill: [1.1, '#cfe0ff', 15, 10], rim: [3.2, '#ffffff', 160, 28],
+              kick: [2.6, '#ff9a66', 105, 6], top: [1.0, '#ffffff', 0, 88], spot: 0 },
+  studio:   { env: 1.0,  exposure: 1.0,  hemi: [0.4, '#ffffff', '#444455'],
+              key: [1.4, '#ffffff', 35, 50], rim: [0, '#ffffff', 0, 0], spot: 0 },
+  dramatic: { env: 0.18, exposure: 1.1,  hemi: [0.06, '#ffffff', '#222222'],
+              key: [4.0, '#fff1e2', -55, 32], rim: [2.6, '#a9c8ff', 150, 22], spot: 0 },
+  // matches the "interior light source" look: dark studio, cool low key for long shadows, cool side sheen, warm glow inside
+  glow:     { env: 0.15, exposure: 1.1, hemi: [0.06, '#9fb0c8', '#0d0e10'], head: 0,
+              key: [2.35, '#e2e9f2', 33, 3], fill: [1.3, '#cdd7e6', -100, 32], rim: [1.6, '#b9c8e0', -160, 24],
+              top: [0.5, '#ffffff', 0, 86], spot: 0, glow: [40, '#ff6a1f', 0.2, 0.75], glowExtra: [[26, '#ff6a1f', 0.95]], backdrop: 'cyc-dark',
+              extra: [{ on: true, int: 1.65, color: '#ffffff', az: -140, el: 6 }, { on: true, int: 1.15, color: '#ffffff', az: 38, el: 10 }] },
+  sunset:   { env: 0.3,  exposure: 1.05, hemi: [0.15, '#ffd2b5', '#3a1c14'],
+              key: [3.4, '#ff9b60', 47, 5], rim: [1.4, '#8fb0ff', 125, 30], spot: 0 },
+  rim:      { env: 0.1,  exposure: 1.15, hemi: [0.04, '#ffffff', '#111111'],
+              key: [0.5, '#ffffff', 30, 40], rim: [6.0, '#ffffff', 175, 18], spot: 0 },
+  spot:     { env: 0.08, exposure: 1.1,  hemi: [0.03, '#ffffff', '#111111'],
+              key: [0, '#ffffff', 0, 0], rim: [1.2, '#9fbfff', 160, 20], spot: [7.0, '#fff4e6', 20, 72] },
+};
+const dirFrom = (az, el) => {
+  const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
+  return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+};
+
+// Editable rig: presets are copied into `rig`; the light editor changes it; saved in settings as "lights".
+const RIG_KEYS = ['key', 'fill', 'rim', 'kick', 'top', 'spot'];
+const RIG_DEFAULTS = { key: [-50, 35], fill: [20, 15], rim: [160, 25], kick: [100, 8], top: [0, 85], spot: [20, 70] };
+let rig = null;
+function rigFromPreset(name) {
+  const p = LIGHT_PRESETS[name], r = { preset: name, head: p.head || 0, hemi: [...p.hemi] };
+  for (const k of RIG_KEYS) {
+    const a = (k === 'spot' ? p.spot : p[k]) || null;
+    r[k] = a && a[0] > 0 ? { on: true, int: a[0], color: a[1], az: a[2], el: a[3] }
+                         : { on: false, int: 1.5, color: '#ffffff', az: RIG_DEFAULTS[k][0], el: RIG_DEFAULTS[k][1] };
+  }
+  r.glow = p.glow ? { on: true, int: p.glow[0], color: p.glow[1], h: p.glow[2], pool: p.glow[3] ?? 0.6 } : { on: false, int: 30, color: '#ff7a2a', h: 0.3, pool: 0.6 };
+  r.glowExtra = (p.glowExtra || []).map(([int, color, h]) => ({ on: true, int, color, h }));
+  return r;
+}
+const camAzimuth = () => THREE.MathUtils.radToDeg(Math.atan2(camera.position.x - modelCenter.x, camera.position.z - modelCenter.z));
+let lastFollowAz = 0;
+const extraLights = [], extraGizmos = [];
+
+// light markers ("Show lights"): small spheres in the light's colour on a line toward the cabinet
+const gizmos = new THREE.Group();
+gizmos.visible = false;
+scene.add(gizmos);
+const glowLight = new THREE.PointLight('#ff7a2a', 0, 0, 2);   // physically falls off with distance
+scene.add(glowLight);
+const glowLights = [], glowGizmos = [];   // extra interior glows (Glow 2, 3…)
+// Floor glow: a soft additive pool in the glow colour under the cabinet (a bright floor can't show a coloured light on its own)
+const glowPool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false,
+  toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));   // tints (not adds) -> stays saturated on a bright floor
+glowPool.rotation.x = -Math.PI / 2;
+glowPool.renderOrder = 2;
+glowPool.visible = false;
+scene.add(glowPool);
+const gizmoFor = {};
+const glowGizmo = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff7a2a', toneMapped: false }));
+gizmos.add(glowGizmo);
+for (const k of RIG_KEYS) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5 }));
+  gizmos.add(m, line); gizmoFor[k] = { m, line };
+}
+
+function applyLighting(fromPresetChange) {
+  const preset = $('lightPreset').value, p = LIGHT_PRESETS[preset], power = +$('lightPower').value;
+  if (fromPresetChange || !rig || rig.preset !== preset) {
+    // presets that define extra lights bring their own; others keep the extras you've added
+    const extra = rig ? rig.extra || [] : [], glowExtra = rig ? rig.glowExtra || [] : [];
+    rig = rigFromPreset(preset);
+    rig.extra = p.extra ? JSON.parse(JSON.stringify(p.extra)) : extra;
+    if (!p.glowExtra) rig.glowExtra = glowExtra;   // presets without extra glows keep yours
+  }
+  if (fromPresetChange) {
+    $('env').value = p.env; $('env').dispatchEvent(new Event('input'));
+    $('exposure').value = p.exposure;
+  }
+  renderer.toneMappingExposure = +$('exposure').value;
+  hemiLight.intensity = rig.hemi[0]; hemiLight.color.set(rig.hemi[1]); hemiLight.groundColor.set(rig.hemi[2]);
+
+  const R = modelRadius, C = modelCenter, dist = R * 4;
+  lastFollowAz = camAzimuth();
+  const turn = +$('lightAngle').value + ($('lightFollow').checked ? lastFollowAz : 0);
+  const LIGHTS = { key: keyLight, fill: fillLight, rim: rimLight, kick: kickLight, top: topLight, spot: spotLight };
+  const showG = $('lightShow').checked;
+  gizmos.visible = showG;
+  for (const k of RIG_KEYS) {
+    const L = rig[k], light = LIGHTS[k], dir = dirFrom(L.az + turn, L.el);
+    light.intensity = L.on ? L.int * power : 0; light.color.set(L.color);
+    light.position.copy(C).addScaledVector(dir, dist);
+    light.target.position.copy(C);
+    const g = gizmoFor[k];
+    g.m.visible = g.line.visible = L.on;
+    g.m.position.copy(C).addScaledVector(dir, R * 2.6);
+    g.m.scale.setScalar(R * (k === $('lightSel').value ? 0.09 : 0.06));
+    g.m.material.color.set(L.color);
+    g.line.geometry.setFromPoints([g.m.position, C]);
+    g.line.material.color.set(L.color);
+  }
+  // extra user-added lights (no shadows)
+  const extras = rig.extra || [];
+  while (extraLights.length < extras.length) {
+    const l = new THREE.DirectionalLight(0xffffff, 0); scene.add(l, l.target); extraLights.push(l);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5 }));
+    gizmos.add(m, line); extraGizmos.push({ m, line });
+  }
+  extraLights.forEach((light, i) => {
+    const L = extras[i], g = extraGizmos[i];
+    if (!L) { light.intensity = 0; g.m.visible = g.line.visible = false; return; }
+    const dir = dirFrom(L.az + turn, L.el);
+    light.intensity = L.on ? L.int * power : 0; light.color.set(L.color);
+    light.position.copy(C).addScaledVector(dir, dist); light.target.position.copy(C);
+    g.m.visible = g.line.visible = L.on;
+    g.m.position.copy(C).addScaledVector(dir, R * 2.6);
+    g.m.scale.setScalar(R * ($('lightSel').value === 'x' + i ? 0.09 : 0.06));
+    g.m.material.color.set(L.color);
+    g.line.geometry.setFromPoints([g.m.position, C]); g.line.material.color.set(L.color);
+  });
+  // interior glow
+  const G = rig.glow || (rig.glow = { on: false, int: 30, color: '#ff7a2a', h: 0.3 });
+  // gradient backdrops read better with a neutral interior; a colour you picked yourself still wins
+  const gradBg = /^(grad-|cyc-slate|cyc-teal)/.test($('bgStyle').value);
+  const glowTone = (c) => (gradBg && c.toLowerCase() === '#ff6a1f' ? '#ffdfc8' : c);
+  glowLight.intensity = G.on ? G.int * power : 0; glowLight.color.set(glowTone(G.color));
+  glowLight.position.set(C.x, modelBox.min.y + G.h * (modelBox.max.y - modelBox.min.y), C.z);
+  glowLight.distance = R * 1.5;   // limited reach: pools around the cabinet instead of washing the whole floor
+  if (!glowPool.material.map) glowPool.material.map = poolTex;
+  const ex = uniforms.uExplode.value, em = uniforms.uExplodeMask.value, sz = modelBox.getSize(new THREE.Vector3());
+  glowPool.visible = G.on && (G.pool ?? 0.6) > 0;
+  glowPool.material.color.set(glowTone(G.color));
+  glowPool.material.opacity = (G.pool ?? 0.6) * Math.min(1.6, G.int / 40) * Math.min(power, 1.5);
+  glowPool.scale.set(sz.x * (1 + ex * em.x) * 1.5, sz.z * (1 + ex * em.z) * 1.9, 1);
+  glowPool.position.set(C.x, modelBox.min.y + R * 0.003, C.z);
+  glowGizmo.visible = showG && G.on; glowGizmo.position.copy(glowLight.position); glowGizmo.scale.setScalar(R * 0.05); glowGizmo.material.color.set(glowTone(G.color));
+  const GX = rig.glowExtra || (rig.glowExtra = []);
+  while (glowLights.length < GX.length) {
+    const l = new THREE.PointLight('#ff7a2a', 0, 0, 2); scene.add(l); glowLights.push(l);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#ff7a2a', toneMapped: false }));
+    gizmos.add(m); glowGizmos.push(m);
+  }
+  glowLights.forEach((l, i) => {
+    const g = GX[i], m = glowGizmos[i];
+    if (!g) { l.intensity = 0; m.visible = false; return; }
+    l.intensity = g.on ? g.int * power : 0; l.color.set(glowTone(g.color)); l.distance = R * 1.5;
+    l.position.set(C.x, modelBox.min.y + g.h * (modelBox.max.y - modelBox.min.y), C.z);
+    m.visible = showG && g.on; m.position.copy(l.position); m.scale.setScalar(R * 0.05); m.material.color.set(glowTone(g.color));
+  });
+  spotLight.distance = 0;
+  headLight.intensity = ((rig.head || 0) + +$('camFill').value) * power;
+  headLight.color.set('#ffffff');
+  lightPool.visible = rig.spot.on && !cyc.visible;
+  lightPool.material.opacity = 0.22 * Math.min(power, 1.6);
+  lightPool.scale.setScalar(R * 3.2 * (1 + uniforms.uExplode.value * 0.5));
+  lightPool.position.set(C.x + (spotLight.position.x - C.x) * 0.15, modelBox.min.y + R * 0.001, C.z + (spotLight.position.z - C.z) * 0.15);
+
+  const shadowsOn = $('shadows').checked;
+  keyLight.castShadow = shadowsOn && keyLight.intensity > 0;
+  spotLight.castShadow = shadowsOn && spotLight.intensity > 0;
+  floor.visible = shadowsOn && !cyc.visible;
+  floor.material.opacity = +$('shadowStrength').value;
+  cycShadowMat.opacity = +$('shadowStrength').value;
+  if (cycShadow) cycShadow.visible = shadowsOn;
+  [keyLight, spotLight].forEach((l) => { l.shadow.radius = Math.min(3, +$('shadowSoft').value); l.shadow.blurSamples = 16; });   // on the cabinet itself
+  softShadowU.uSoftLight.value = +$('shadowSoft').value * 0.006; softShadowU.uShadowFade.value = +$('shadowFade').value; softShadowU.uFadeDist.value = modelRadius * 3.5;
+  fitShadowCamera();
+  markShadows();
+}
+
+// Shadow frustum covers the model plus its exploded spread; widened for low sun angles (long shadows).
+// Tight shadow frustum: the shadow map only has to cover the *casters* (the possibly exploded cabinet) as seen from
+// the light — any shadowed point lies on a light ray through a caster — so fit it to the cabinet's footprint in
+// light space. Receivers (floor, paper sweep) only need to be inside the depth range. This keeps shadows sharp at
+// any light height instead of smearing one map across a huge area for low sun angles.
+const shadowFitCam = new THREE.OrthographicCamera();
+function fitShadowCamera() {
+  const R = modelRadius, ex = uniforms.uExplode.value, em = uniforms.uExplodeMask.value;
+  const c = modelBox.getCenter(new THREE.Vector3()), h = modelBox.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  h.x *= 1 + ex * em.x; h.y *= 1 + ex * em.y; h.z *= 1 + ex * em.z;          // exploded spread
+  h.x += bdMaxX * uniforms.uBdSide.value; h.y += bdMaxY * uniforms.uBdLift.value; h.z += bdMaxZ * uniforms.uBreakdown.value;  // breakdown spread
+  { const r = uniforms.uBdRow.value; h.x += bdRowX * r; h.y += bdRowY * r; h.z += bdRowZ * r; }
+  h.x += doorSwing * 0.3; h.z += doorSwing;                                   // open doors
+  root.updateMatrixWorld(true);
+  shadowFitCam.position.copy(keyLight.position);
+  shadowFitCam.lookAt(keyLight.target.position);                             // same orientation three.js uses
+  shadowFitCam.updateMatrixWorld();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < 8; i++) {
+    v.set(c.x + (i & 1 ? h.x : -h.x), c.y + (i & 2 ? h.y : -h.y), c.z + (i & 4 ? h.z : -h.z)).applyMatrix4(root.matrixWorld).applyMatrix4(shadowFitCam.matrixWorldInverse);
+    minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y);
+  }
+  const m = 0.03 * Math.max(maxX - minX, maxY - minY) + R * 0.02;
+  const cam = keyLight.shadow.camera;
+  Object.assign(cam, { left: minX - m, right: maxX + m, bottom: minY - m, top: maxY + m, near: R * 0.05, far: R * 40 });
+  softShadowU.uShadowW.value = cam.right - cam.left; softShadowU.uShadowH.value = cam.top - cam.bottom; softShadowU.uShadowRange.value = cam.far - cam.near;
+  cam.updateProjectionMatrix();
+  const texel = Math.max(maxX - minX, maxY - minY) / keyLight.shadow.mapSize.x;   // world size of one shadow-map pixel
+  keyLight.shadow.normalBias = texel * 1.5;
+  keyLight.shadow.bias = -0.0002;
+  spotLight.shadow.normalBias = R * 0.004;
+  spotLight.shadow.bias = -0.0003;
+  spotLight.shadow.camera.near = R * 0.5; spotLight.shadow.camera.far = R * 20;
+  spotLight.shadow.camera.updateProjectionMatrix();
+}
+
+// floor that only shows shadows (works over any backdrop)
+// Soft floor shadows: search the shadow map for what is blocking the light, then blur by how far away it is. Shadows
+// stay crisp at the cabinet's base and spread with distance, the way a real light of some size behaves.
+const softShadowU = { uSoftLight: { value: 0.06 }, uShadowFade: { value: 0.45 }, uFadeDist: { value: 8 }, uShadowW: { value: 8 }, uShadowH: { value: 8 }, uShadowRange: { value: 90 } };
+const SOFT_SHADOW_GLSL = `
+uniform float uSoftLight, uShadowFade, uFadeDist, uShadowW, uShadowH, uShadowRange;
+float softShadowMask() {
+#if NUM_DIR_LIGHT_SHADOWS > 0
+  vec3 sc = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
+  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return 1.0;
+  float zR = sc.z + directionalLightShadows[0].shadowBias;
+  float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+  vec2 size = vec2(uShadowW, uShadowH);
+  vec2 searchUV = max(uSoftLight * zR * uShadowRange, 0.01) / size;
+  float sum = 0.0, count = 0.0;
+  for (int i = 0; i < 20; i++) {
+    float a = float(i) * 2.399963 + spin, r = sqrt((float(i) + 0.5) / 20.0);
+    float d = unpackRGBAToDepth(texture2D(directionalShadowMap[0], sc.xy + vec2(cos(a), sin(a)) * r * searchUV));
+    if (d < zR) { sum += d; count += 1.0; }
+  }
+  if (count < 1.5) return 1.0;                // a stray hit on a speck isn't a shadow
+  float dist = (zR - sum / count) * uShadowRange;
+  vec2 penumbra = max(uSoftLight * dist, 0.004) / size;
+  float lit = 0.0;
+  for (int i = 0; i < 28; i++) {
+    float a = float(i) * 2.399963 + spin, r = sqrt((float(i) + 0.5) / 28.0);
+    if (zR <= unpackRGBAToDepth(texture2D(directionalShadowMap[0], sc.xy + vec2(cos(a), sin(a)) * r * penumbra))) lit += 1.0;
+  }
+  return mix(lit / 28.0, 1.0, uShadowFade * smoothstep(0.0, uFadeDist, dist));
+#else
+  return getShadowMask();
+#endif
+}`;
+function softenShadows(m) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, softShadowU);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <shadowmask_pars_fragment>', '#include <shadowmask_pars_fragment>\n' + SOFT_SHADOW_GLSL).replace('( 1.0 - getShadowMask() )', '( 1.0 - softShadowMask() )');
+  };
+  return m;
+}
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), softenShadows(new THREE.ShadowMaterial({ opacity: 0.5 })));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// visible pool of light on the floor for the Spotlight preset
+const poolTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const g = cv.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gr.addColorStop(0, 'rgba(255,244,230,1)'); gr.addColorStop(0.45, 'rgba(255,244,230,0.45)'); gr.addColorStop(1, 'rgba(255,244,230,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const lightPool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+lightPool.rotation.x = -Math.PI / 2;
+lightPool.visible = false;
+scene.add(lightPool);
+
+// ---------- studio paper sweep ("cyc"): floor curving up into a back wall, a real lit material ----------
+const CYC_STYLES = {
+  'cyc-copper':   { paper: '#ffffff', rough: 0.92, metal: 0.0, far: '#2a120c', gain: 0.72, fall: 0.95, copperMap: true,
+                    light: { color: '#ffffff', power: 1.2, at: [0, 2.6], from: [0, 5.5, 2.0] } },
+  'cyc-white':    { paper: '#c9c8c5', rough: 0.95, metal: 0.0, far: '#d9d9d9',
+                    light: { color: '#ffffff', power: 2.0, at: [0, 2.6], from: [0, 5.5, 2.0] } },
+  'cyc-silver':   { paper: '#858585', rough: 0.55, metal: 0.25, far: '#6e6e6e',
+                    light: { color: '#ffffff', power: 3.0, at: [-3, 3.2], from: [2, 5.5, 2.0] } },
+  'cyc-dark':     { paper: '#8b929c', rough: 0.85, metal: 0.0, far: '#030405', vfall: 0.93, fall: 0.3,
+                    light: { color: '#e4ebf5', power: 2.6, at: [-1.2, 0, 4.6], from: [-0.8, 6.5, 5.6] } },   // floor pool in front, leaves the area under the cabinet to the glow
+  // gradient papers: stops run up the sweep, first stop at the top of the wall, last stop on the floor
+  'cyc-slate':    { paper: '#ffffff', rough: 0.9, metal: 0.0, far: '#2c373e', gain: 0.62, fall: 0.8, grad: 'slate',
+                    light: { color: '#ffffff', power: 1.2, at: [0, 2.6], from: [0, 5.5, 2.0] } },
+  'cyc-teal':     { paper: '#ffffff', rough: 0.9, metal: 0.0, far: '#2f5251', gain: 0.62, fall: 0.8, grad: 'teal',
+                    light: { color: '#ffffff', power: 1.2, at: [0, 2.6], from: [0, 5.5, 2.0] } },
+  'cyc-graphite': { paper: '#1e1f22', rough: 0.85, metal: 0.0, far: '#0b0b0c',
+                    light: { color: '#c9d6ff', power: 3.5, at: [0, 2.4], from: [0, 5.0, 2.0] } },
+};
+const cyc = new THREE.Group();
+cyc.visible = false;
+scene.add(cyc);
+// colour stops for the gradient backdrops; positions come from the Scene sliders, shared by the flat and paper versions
+const GRADS = {
+  slate: [['gradSlate0', '#43545E'], ['gradSlate1', '#7897AA'], ['gradSlate2', '#FFFFFF']],
+  teal: [['gradTeal0', '#3D6B6A'], ['gradTeal1', '#A3BEBD'], ['gradTeal2', '#FFFFFF']],
+};
+// [[0..1, colour], ...] in position order, so stops dragged past each other swap the way they do in a design tool
+const gradStops = (name) => GRADS[name].map(([id, c]) => [+$(id).value / 100, c]).sort((a, b) => a[0] - b[0]);
+const gradHorizontal = (name) => $(name === 'teal' ? 'gradDirTeal' : 'gradDirSlate').value === 'h';
+const gradName = (style) => CYC_STYLES[style]?.grad || (style === 'grad-slate' ? 'slate' : style === 'grad-teal' ? 'teal' : null);
+// Copper paper: the layered radial gradients of the "Polished Copper" artboard (910 x 511 units), painted to a canvas and laid on the sweep
+const COPPER_LAYERS = [
+  { key: 'Glow', name: 'Copper glow', c: [764.4, 311.491], r: [755.3, 418.726], amt: 100, stops: [['#C75A35', 1, 0], ['#E57946', 1, 34], ['#F5B58A', 1, 63], ['#F4DCCC', 0.5, 87], ['#FCFAF9', 0, 100]] },
+  { key: 'Shade', name: 'Deep shadow', c: [941.85, 388.087], r: [518.7, 224.682], amt: 100, stops: [['#451B27', 1, 0], ['#75272A', 0.98, 28], ['#B94F32', 0.8, 62], ['#CF663F', 0, 100]] },
+  { key: 'Warm', name: 'Warm center', c: [482.3, 306.385], r: [345.8, 204.256], amt: 100, stops: [['#F8BD8F', 0.68, 0], ['#F5AA75', 0.4, 50], ['#F5AA75', 0, 100]] },
+  { key: 'Haze', name: 'White haze', c: [236.6, 12.766], r: [873.6, 347.236], amt: 94, stops: [['#FCFBFC', 1, 0], ['#FCFBFC', 0.96, 42], ['#FCFBFC', 0, 100]] },
+];
+const cuStopId = (l, i) => 'cu' + l.key + i, cuAmtId = (l) => 'cu' + l.key + 'Amt';
+const COPPER_IDS = COPPER_LAYERS.flatMap((l) => [...l.stops.map((_, i) => cuStopId(l, i)), cuAmtId(l)]);
+{
+  const row = (id, label, v, swatch) => `<div class="row"><label for="${id}">${swatch ? `<i class="stopSwatch" style="background:${swatch}"></i>` : ''}${label} <span class="val" id="${id}Val"></span></label><input type="range" id="${id}" min="0" max="100" step="1" value="${v}" /></div>`;
+  $('copperRows').innerHTML = COPPER_LAYERS.map((l) => `<div class="stopGroup">${l.name}</div>` + row(cuAmtId(l), 'Strength', l.amt)
+    + l.stops.map(([c, , pos], i) => row(cuStopId(l, i), i === l.stops.length - 1 ? 'Fade out' : 'Color ' + (i + 1), pos, c)).join('')).join('')
+    + '<div class="btns"><button id="cuReset" style="grid-column:span 2">Reset copper gradient</button></div>';
+}
+const copperCanvas = document.createElement('canvas'); copperCanvas.width = 1820; copperCanvas.height = 1022;
+const copperTex = new THREE.CanvasTexture(copperCanvas);
+copperTex.generateMipmaps = false; copperTex.minFilter = copperTex.magFilter = THREE.LinearFilter;
+let copperDirty = true;
+function paintCopperMap() {
+  const g = copperCanvas.getContext('2d');
+  g.setTransform(2, 0, 0, 2, 0, 0); g.globalAlpha = 1;
+  g.fillStyle = '#FCFAF9'; g.fillRect(0, 0, 910, 511);
+  for (const l of COPPER_LAYERS) {
+    g.save();
+    g.globalAlpha = +$(cuAmtId(l)).value / 100;
+    g.translate(l.c[0], l.c[1]); g.scale(l.r[0], l.r[1]);
+    const rad = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    l.stops.map(([c, a], i) => [+$(cuStopId(l, i)).value / 100, c, a]).sort((x, y) => x[0] - y[0]).forEach(([o, c, a]) => {
+      const n = parseInt(c.slice(1), 16); rad.addColorStop(o, `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`);
+    });
+    g.fillStyle = rad;
+    g.fillRect(-l.c[0] / l.r[0], -l.c[1] / l.r[1], 910 / l.r[0], 511 / l.r[1]);
+    g.restore();
+  }
+  copperTex.needsUpdate = true; copperDirty = false;
+}
+const cycMat = new THREE.MeshStandardMaterial({ color: '#f0ece8', roughness: 0.9, metalness: 0, envMapIntensity: 0.3 });
+const cycUniforms = { uCycCenter: { value: new THREE.Vector3() }, uCycR: { value: 1 }, uCycFloorY: { value: 0 }, uCycVFall: { value: 0 }, uCycFall: { value: 0.45 },
+  uCycMap: { value: copperTex }, uCycGradOn: { value: 0 }, uCycGradW: { value: 10 }, uCycGradMid: { value: 0.5 }, uCycGradA: { value: 0 }, uCycGradB: { value: 1 }, uCycGradH: { value: 0 }, uCycGradSpan: { value: 10 }, uCycGradAxis: { value: new THREE.Vector3(1, 0, 0) }, uCycGain: { value: 1 },
+  uCycC0: { value: new THREE.Vector3() }, uCycC1: { value: new THREE.Vector3() }, uCycC2: { value: new THREE.Vector3() } };
+cycMat.onBeforeCompile = (shader) => {                           // paper grain, mottling, studio falloff
+  Object.assign(shader.uniforms, cycUniforms);
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vCycPos;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCycPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+varying vec3 vCycPos;
+uniform vec3 uCycCenter;
+uniform float uCycR;
+uniform float uCycFloorY;
+uniform float uCycVFall;
+uniform float uCycFall;
+uniform float uCycGradOn, uCycGradW, uCycGradMid, uCycGradA, uCycGradB, uCycGradH, uCycGradSpan, uCycGain;
+uniform vec3 uCycC0, uCycC1, uCycC2, uCycGradAxis;
+uniform sampler2D uCycMap;
+float cycHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+if (uCycGradOn > 1.5) {   // painted copper: across the sweep; the wall takes the top 3/4 of the artboard, the floor the rest, like the framed shot
+  vec3 cycD = vCycPos - uCycCenter;
+  float cycU = 0.5 + dot(cycD, uCycGradAxis) / uCycGradSpan;
+  float cycS = (vCycPos.y - uCycFloorY) - max(dot(cycD, vec3(-uCycGradAxis.z, 0.0, uCycGradAxis.x)) + 3.4 * uCycR, 0.0);
+  float cycV = cycS > 0.0 ? 0.75 * (1.0 - cycS / uCycGradW) : 0.75 + 0.25 * min(-cycS / (5.0 * uCycR), 1.0);
+  diffuseColor.rgb = pow(texture2D(uCycMap, vec2(cycU, 1.0 - cycV)).rgb, vec3(2.2)) * uCycGain;
+} else if (uCycGradOn > 0.5) {   // stops are sRGB, blended the way the design tool does, then made linear for lighting
+  float gt = uCycGradH > 0.5
+    ? clamp(0.5 + dot(vCycPos - uCycCenter, uCycGradAxis) / uCycGradSpan, 0.0, 1.0)   // across the sweep, left to right
+    : 1.0 - clamp((vCycPos.y - uCycFloorY) / uCycGradW, 0.0, 1.0);                    // floor = last stop, up the wall = first stop
+  vec3 gc = gt <= uCycGradA ? uCycC0 : gt >= uCycGradB ? uCycC2
+    : gt < uCycGradMid ? mix(uCycC0, uCycC1, (gt - uCycGradA) / max(uCycGradMid - uCycGradA, 1e-4))
+    : mix(uCycC1, uCycC2, (gt - uCycGradMid) / max(uCycGradB - uCycGradMid, 1e-4));
+  diffuseColor.rgb = pow(gc, vec3(2.2)) * uCycGain;
+}
+float grain = cycHash(floor(vCycPos * 900.0)) - 0.5;
+float mottle = sin(vCycPos.x * 2.3 + sin(vCycPos.y * 1.7)) * sin(vCycPos.z * 1.9 + vCycPos.x * 0.7);
+diffuseColor.rgb *= 1.0 + grain * 0.035 + mottle * 0.018;
+// light falls off away from the set, like a real backdrop further from the lights
+diffuseColor.rgb *= mix(1.0, uCycFall, smoothstep(2.0 * uCycR, 9.0 * uCycR, distance(vCycPos, uCycCenter)));
+// optional: the wall darkens with height (dark-studio look)
+diffuseColor.rgb *= mix(1.0, 1.0 - uCycVFall, smoothstep(0.2 * uCycR, 3.2 * uCycR, vCycPos.y - uCycFloorY));`);
+};
+let cycMesh = null, cycShadow = null;
+// Shadow-catcher layer over the paper: the paper is also lit by non-shadow lights (backdrop, fill, rim, ambient),
+// which wash its real shadows out. This layer darkens shadowed areas by the "Floor shadow" amount, like the
+// painted backdrops' floor.
+const cycShadowMat = softenShadows(new THREE.ShadowMaterial({ opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+// background lights sit between the cabinet and the wall, aimed at the paper (like a real cyc light rig)
+const cycSpot = new THREE.SpotLight(0xffffff, 0, 0, 0.8, 1.0, 0);
+const cycSpot2 = new THREE.SpotLight(0xffffff, 0, 0, 0.7, 1.0, 0);
+cyc.add(cycSpot, cycSpot.target, cycSpot2, cycSpot2.target);
+
+// Profile in local space (units of model radius R): wall at z = -D rising to H, cove radius rc, floor out to +F.
+// Faint creases = tiny normal kinks across the full width, like fold lines in a paper roll.
+function buildCyc() {
+  const R = modelRadius, D = 3.4 * R, H = 7 * R, rc = 1.4 * R, F = 12 * R, halfW = 10 * R;
+  const k = THREE.MathUtils.degToRad(2.2) * +$('bgCrease').value;        // crease strength
+  const prof = [];                                                          // [y, z, ny, nz]
+  const add = (y, z, ny, nz) => prof.push([y, z, ny, nz]);
+  const wallCrease = H * 0.42;
+  add(H, -D, 0, 1);
+  add(wallCrease, -D, Math.sin(k), Math.cos(k));          // fold on the wall: normals tilt slightly either side
+  add(wallCrease, -D, -Math.sin(k), Math.cos(k));
+  add(rc, -D, 0, 1);
+  for (let i = 1; i <= 28; i++) {                         // cove: quarter circle, normals point at the centre
+    const a = Math.PI + (Math.PI / 2) * (i / 28);          // 180° -> 270°
+    const cy = rc, cz = -D + rc, y = cy + Math.sin(a) * rc, z = cz + Math.cos(a) * rc;
+    add(y, z, -Math.sin(a), -Math.cos(a));
+  }
+  const floorCrease = -D + rc + 1.6 * R;
+  add(0, floorCrease, Math.cos(k), -Math.sin(k));         // fold on the floor
+  add(0, floorCrease, Math.cos(k), Math.sin(k));
+  add(0, F, 1, 0);
+  const n = prof.length, pos = [], nor = [], idx = [];
+  for (const x of [-halfW, halfW]) for (const [y, z, ny, nz] of prof) { pos.push(x, y, z); nor.push(0, ny, nz); }
+  for (let i = 0; i < n - 1; i++) {
+    const a = i, b = i + 1, c = n + i, d = n + i + 1;
+    if (prof[a][0] === prof[b][0] && prof[a][1] === prof[b][1]) continue;  // zero-length crease pair
+    idx.push(a, b, c, b, d, c);   // counter-clockwise as seen from the camera side
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  if (cycMesh) { cyc.remove(cycMesh, cycShadow); cycMesh.geometry.dispose(); }
+  cycMesh = new THREE.Mesh(g, cycMat);
+  cycMesh.receiveShadow = false;   // shadows come from the soft layer above it
+  cycShadow = new THREE.Mesh(g, cycShadowMat);
+  cycShadow.receiveShadow = true;
+  cycShadow.renderOrder = 1;
+  cyc.add(cycMesh, cycShadow);
+  cyc.position.set(modelCenter.x, modelBox.min.y - R * 0.002, modelCenter.z);
+  cycUniforms.uCycCenter.value.copy(modelCenter); cycUniforms.uCycR.value = R; cycUniforms.uCycFloorY.value = cyc.position.y;
+  cyc.rotation.y = THREE.MathUtils.degToRad(+$('bgYaw').value);
+}
+
+function applyCyc() {
+  const cfg = CYC_STYLES[$('bgStyle').value];
+  cyc.visible = !!cfg;
+  if (!cfg || !cycMesh) return;
+  const R = modelRadius, D = 3.4 * R, pw = +$('bgLight').value;
+  cycMat.color.set(cfg.paper); cycMat.roughness = cfg.rough; cycMat.metalness = cfg.metal;
+  cycUniforms.uCycVFall.value = cfg.vfall || 0; cycUniforms.uCycFall.value = cfg.fall ?? 0.45;
+  cycUniforms.uCycGradOn.value = cfg.copperMap ? 2 : cfg.grad ? 1 : 0;
+  if (cfg.copperMap) {
+    if (copperDirty) paintCopperMap();
+    const yaw = THREE.MathUtils.degToRad(+$('bgYaw').value);
+    cycUniforms.uCycGradAxis.value.set(Math.cos(yaw), 0, -Math.sin(yaw)); cycUniforms.uCycGradSpan.value = 8 * modelRadius;
+    cycUniforms.uCycGradW.value = 3.2 * modelRadius; cycUniforms.uCycGain.value = cfg.gain ?? 1;
+  }
+  if (cfg.grad) {
+    const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return new THREE.Vector3((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
+    const g = gradStops(cfg.grad), yaw = THREE.MathUtils.degToRad(+$('bgYaw').value);
+    cycUniforms.uCycC0.value.copy(rgb(g[0][1])); cycUniforms.uCycC1.value.copy(rgb(g[1][1])); cycUniforms.uCycC2.value.copy(rgb(g[g.length - 1][1]));
+    cycUniforms.uCycGradA.value = g[0][0]; cycUniforms.uCycGradB.value = g[g.length - 1][0]; cycUniforms.uCycGradMid.value = g[1][0];
+    cycUniforms.uCycGradH.value = gradHorizontal(cfg.grad) ? 1 : 0; cycUniforms.uCycGradSpan.value = 8 * modelRadius; cycUniforms.uCycGradAxis.value.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    cycUniforms.uCycGradW.value = 3.2 * modelRadius; cycUniforms.uCycGain.value = cfg.gain ?? 1;
+  }
+  cyc.rotation.y = THREE.MathUtils.degToRad(+$('bgYaw').value);
+  const aim = (spot, L) => {
+    if (!L) { spot.intensity = 0; return; }
+    spot.color.set(L.color); spot.intensity = L.power * pw;
+    spot.position.set(L.from[0] * R, L.from[1] * R, L.from[2] * R - D);
+    spot.target.position.set(L.at[0] * R, L.at[1] * R, (L.at[2] || 0) * R - D);
+  };
+  aim(cycSpot, cfg.light); aim(cycSpot2, cfg.light2);
+}
+
+const aspect = () => innerWidth / innerHeight;
+const persp = new THREE.PerspectiveCamera(45, aspect(), 0.01, 1000);
+const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -1000, 1000);
+let camera = persp;
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.screenSpacePanning = true;
+
+const grid = new THREE.GridHelper(10, 20, 0x555a66, 0x33363d);
+const axes = new THREE.AxesHelper(1);
+axes.visible = false;
+scene.add(grid, axes);
+
+const material = new THREE.MeshStandardMaterial({
+  color: $('color').value, metalness: +$('metal').value, roughness: +$('rough').value, side: THREE.DoubleSide,
+});
+
+// --- exploded view, section cut and per-piece state, all in the shader so 6.7M tris stay interactive ---
+// Per-piece state lives in a small texture: R = copper, G = hidden, B = selected.
+const PIECE_TEX_W = 1024;
+let pieceData = new Uint8Array(4);
+let pieceTex = makePieceTex(1);
+function makePieceTex(count) {
+  const h = Math.max(1, Math.ceil(count / PIECE_TEX_W));
+  pieceData = new Uint8Array(PIECE_TEX_W * h * 4);
+  const t = new THREE.DataTexture(pieceData, PIECE_TEX_W, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+const uniforms = {
+  uExplode: { value: +$('explode').value },
+  uExplodeMask: { value: new THREE.Vector3(1, 0, 1) },
+  uPieceTex: { value: pieceTex },
+  uCopperColor: { value: new THREE.Color($('copperColor').value) },
+  uCopperRough: { value: +$('copperRough').value },
+  uSilverColor: { value: new THREE.Color($('silverColor').value) },
+  uSilverGrad: { value: +$('silverGrad').value },
+  uSilverRough: { value: +$('silverRough').value },
+  uBreakdown: { value: 0 },
+  uDoorA: { value: [0, 0, 0, 0] },     // hinge angle per door (radians, signed)
+  uDoorH: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) },   // hinge line x, z
+  uBdSide: { value: 0 },
+  uBdLift: { value: 0 },
+  uBdRow: { value: 0 },
+  uPieceRowP: { value: null },  // per-piece pivot x, z, and yaw
+  uPieceRow: { value: null },   // per-piece offset for the line-up layout
+  uPieceOff: { value: null },   // per-piece breakdown offset (metres at Spacing 1)
+  uFileMat: { value: 0 },   // 0 single colour, 1 from file, 2 from file except powder coat uses the Color sliders
+};
+
+const VERT_DECL = `
+attribute vec3 _basecolor;
+attribute vec3 _pbr;
+varying vec3 vBase;
+varying vec3 vPbr;
+attribute vec3 _explode;
+attribute float _piece;
+uniform float uExplode;
+uniform vec3 uExplodeMask;
+uniform sampler2D uPieceTex;
+uniform sampler2D uPieceOff;
+uniform float uBreakdown;
+uniform float uBdSide;
+uniform float uDoorA[4];
+uniform vec2 uDoorH[4];
+uniform sampler2D uPieceRow;
+uniform sampler2D uPieceRowP;
+uniform float uBdRow;
+vec2 rotXZ(vec2 p, float a) { float s = sin(a), c = cos(a); return vec2(p.x * c + p.y * s, -p.x * s + p.y * c); }
+vec2 doorTurn(vec2 p, int d) { float s = sin(uDoorA[d]), c = cos(uDoorA[d]); vec2 q = p - uDoorH[d]; return uDoorH[d] + vec2(q.x * c + q.y * s, -q.x * s + q.y * c); }
+uniform float uBdLift;
+varying vec4 vPieceFlags;
+varying float vPieceId;
+varying vec3 vWorldPos;`;
+const VERT_BODY = `
+vBase = pow(_basecolor, vec3(2.2));
+vPbr = _pbr;
+int pid = int(_piece + 0.5);
+vec4 pieceO = texelFetch(uPieceOff, ivec2(pid % ${PIECE_TEX_W}, pid / ${PIECE_TEX_W}), 0);
+int doorN = int(mod(pieceO.w, 16.0) + 0.5);
+if (doorN > 0) transformed.xz = doorTurn(transformed.xz, doorN - 1);
+if (uBdRow > 0.0) { vec4 rp = texelFetch(uPieceRowP, ivec2(pid % ${PIECE_TEX_W}, pid / ${PIECE_TEX_W}), 0); transformed.xz = rp.xy + rotXZ(transformed.xz - rp.xy, rp.z * uBdRow); }
+transformed += _explode * uExplodeMask * uExplode;
+transformed += pieceO.xyz * vec3(uBdSide, uBdLift, uBreakdown);
+transformed += texelFetch(uPieceRow, ivec2(pid % ${PIECE_TEX_W}, pid / ${PIECE_TEX_W}), 0).xyz * uBdRow;
+vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vPieceId = _piece;
+vPieceFlags = texelFetch(uPieceTex, ivec2(pid % ${PIECE_TEX_W}, pid / ${PIECE_TEX_W}), 0);`;
+// Hidden (G) or removed by the section cutter (A): collapse the whole piece to a point so it isn't drawn at all.
+const VERT_CULL = `
+if (vPieceFlags.g > 0.5 || vPieceFlags.a > 0.5) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`;
+const VERT_NORMAL = `
+{ int pn = int(_piece + 0.5); int dn = int(mod(texelFetch(uPieceOff, ivec2(pn % ${PIECE_TEX_W}, pn / ${PIECE_TEX_W}), 0).w, 16.0) + 0.5);
+  if (dn > 0) { float s = sin(uDoorA[dn - 1]), c = cos(uDoorA[dn - 1]); objectNormal.xz = vec2(objectNormal.x * c + objectNormal.z * s, -objectNormal.x * s + objectNormal.z * c); }
+  if (uBdRow > 0.0) { vec4 rpn = texelFetch(uPieceRowP, ivec2(pn % ${PIECE_TEX_W}, pn / ${PIECE_TEX_W}), 0); objectNormal.xz = rotXZ(objectNormal.xz, rpn.z * uBdRow); } }`;
+const injectVertex = (vs) => vs
+  .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + VERT_NORMAL)
+  .replace('#include <common>', '#include <common>\n' + VERT_DECL)
+  .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY)
+  .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_CULL);
+
+material.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, uniforms);
+  shader.vertexShader = injectVertex(shader.vertexShader);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+varying vec3 vBase;
+varying vec3 vPbr;
+uniform float uFileMat;
+uniform vec3 uCopperColor;
+uniform float uCopperRough;
+uniform vec3 uSilverColor;
+uniform float uSilverGrad;
+uniform float uSilverRough;
+varying vec4 vPieceFlags;
+varying vec3 vWorldPos;
+float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }`)
+    .replace('#include <clipping_planes_fragment>', 'float pieceMat = floor(vPieceFlags.r * 255.0 + 0.5);\nbool useFile = uFileMat > 1.5 ? vPbr.z < 0.5 : uFileMat > 0.5;\n#include <clipping_planes_fragment>')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+if (useFile) diffuseColor.rgb = vBase;
+if (pieceMat == 1.0) diffuseColor = vec4(uCopperColor, 1.0);
+if (pieceMat == 2.0) {
+  // tin-plated busbar: soft light-to-dark sweep plus fine satin grain
+  float sweep = 0.5 + 0.5 * sin(dot(vWorldPos, vec3(1.7, 2.9, 1.1)) * 2.2);
+  float grain = hash13(floor(vWorldPos * 1500.0)) - 0.5;
+  vec3 c = uSilverColor * mix(1.0, mix(0.72, 1.18, sweep), uSilverGrad) * (1.0 + grain * 0.06);
+  diffuseColor = vec4(c, 1.0);
+}`)
+    .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+#ifndef FLAT_SHADED
+{ // auto-smooth: the file's shared vertices average normals across hard edges, which shades flat panels in
+  // triangular shards. Where the smooth normal strays from the true face normal, blend to the face normal.
+  vec3 fN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+  if (dot(fN, normal) < 0.0) fN = -fN;
+  normal = normalize(mix(fN, normal, smoothstep(0.82, 0.97, dot(fN, normal))));
+}
+#endif`)
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (useFile) metalnessFactor = vPbr.x;\nif (pieceMat > 0.5) metalnessFactor = 1.0;')
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (useFile) roughnessFactor = vPbr.y;\nif (pieceMat == 1.0) roughnessFactor = uCopperRough;\nif (pieceMat == 2.0) roughnessFactor = uSilverRough;')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vPieceFlags.b > 0.5) totalEmissiveRadiance += vec3(0.05, 0.25, 0.55);');
+};
+
+const glassMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0, roughness: 0.08, side: THREE.DoubleSide, transparent: true, opacity: 0.2, depthWrite: false });
+
+// Shadow-pass material: same explode/cull vertex logic as the visible model.
+const depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+depthMaterial.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, uniforms);
+  shader.vertexShader = injectVertex(shader.vertexShader).replace('#include <logdepthbuf_vertex>', 'if (pieceO.w > 15.5) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);\n#include <logdepthbuf_vertex>');
+};
+
+// GPU picking: render piece ids into a 1×1 target under the cursor (respects explode, section and hidden pieces)
+const pickMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+pickMaterial.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, uniforms);
+  shader.vertexShader = injectVertex(shader.vertexShader);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vPieceId;')
+    .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      int id = int(vPieceId + 0.5) + 1;
+      gl_FragColor = vec4(float(id & 255), float((id >> 8) & 255), float((id >> 16) & 255), 255.0) / 255.0;`);
+};
+const pickTarget = new THREE.WebGLRenderTarget(1, 1);
+const pickBuf = new Uint8Array(4);
+function pickPiece(clientX, clientY) {
+  const helpers = [grid, axes, floor, lightPool, cyc, gizmos, glowPool].map((o) => [o, o.visible]);
+  helpers.forEach(([o]) => (o.visible = false));
+  const bg = scene.background;
+  scene.background = null;
+  scene.overrideMaterial = pickMaterial;
+  camera.setViewOffset(innerWidth, innerHeight, Math.floor(clientX), Math.floor(clientY), 1, 1);
+  renderer.setRenderTarget(pickTarget);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, camera);
+  renderer.readRenderTargetPixels(pickTarget, 0, 0, 1, 1, pickBuf);
+  renderer.setRenderTarget(null);
+  camera.clearViewOffset();
+  scene.overrideMaterial = null;
+  scene.background = bg;
+  helpers.forEach(([o, v]) => (o.visible = v));
+  return pickBuf[0] + pickBuf[1] * 256 + pickBuf[2] * 65536 - 1; // -1 = nothing
+}
+
+// per-piece metadata (computed on load): bbox + owning part
+let pieceCount = 0, pieceBox = new Float32Array(0), piecePart = [], pieceVerts = new Uint32Array(0);
+uniforms.uPieceRowP.value = (() => { const t = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; })();
+uniforms.uPieceRow.value = (() => { const t = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; })();
+uniforms.uPieceOff.value = (() => { const t = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; })();
+let modelBox = new THREE.Box3();
+
+const root = new THREE.Group();
+scene.add(root);
+let modelRadius = 1, modelCenter = new THREE.Vector3();
+
+// ---------- loading ----------
+function showLoader(msg, frac) {
+  $('loader').style.display = 'flex'; $('loader').style.opacity = 1;
+  $('loadMsg').textContent = msg;
+  if (frac != null) $('loadFill').style.width = (frac * 100).toFixed(1) + '%';
+}
+function hideLoader() { $('loader').style.opacity = 0; setTimeout(() => ($('loader').style.display = 'none'), 400); }
+
+// Object rotation: turns the cabinet about its own centre. Saved cameras, the view buttons and per-view staging are
+// stored relative to the cabinet, so they turn with it.
+const objRad = () => THREE.MathUtils.degToRad(+$('objRot').value);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const wrap180 = (d) => ((d + 540) % 360 + 360) % 360 - 180;
+function objPivot() { const c = modelBox.getCenter(new THREE.Vector3()); c.y = 0; return c; }
+const objToWorld = (v, deg = +$('objRot').value) => { const p = objPivot(); return v.clone().sub(p).applyAxisAngle(Y_AXIS, THREE.MathUtils.degToRad(deg)).add(p); };
+const worldToObj = (v) => { const p = objPivot(); return v.clone().sub(p).applyAxisAngle(Y_AXIS, -objRad()).add(p); };
+function applyObjRot() {
+  const a = objRad(), p = objPivot();
+  root.rotation.y = a;
+  root.position.copy(p).sub(p.clone().applyAxisAngle(Y_AXIS, a));
+  root.updateMatrixWorld(true);
+  glowPool.rotation.z = a;
+  $('objRotVal').textContent = Math.round(+$('objRot').value) + '°';
+  if (rig) fitShadowCamera();
+  markShadows();
+}
+
+function setModel(object) {
+  root.clear();
+  root.rotation.y = 0; root.position.set(0, 0, 0); root.updateMatrixWorld(true);
+  const meshes = [];
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    o.userData.origMaterial = o.material;
+    const isGlass = o.name.endsWith('(glass)');
+    if (isGlass) { glassMaterial.onBeforeCompile = material.onBeforeCompile; glassMaterial.customProgramCacheKey = material.customProgramCacheKey; }
+    o.material = isGlass ? glassMaterial : material;
+    o.frustumCulled = false; // exploded pieces move outside the original bounds
+    o.castShadow = o.receiveShadow = true;
+    o.customDepthMaterial = depthMaterial; // shadows follow explode / cut / hidden pieces
+    if (isGlass) o.castShadow = false;
+    meshes.push(o);
+  });
+  root.add(object);
+  modelBox = new THREE.Box3().setFromObject(root);
+  computePieces(meshes);
+  updateSection();
+  buildPartsList(meshes);
+  updateStats(meshes);
+  frame(true);
+  setView('iso');
+  $('camPan').min = -(modelRadius * 4).toFixed(2); $('camPan').max = (modelRadius * 4).toFixed(2);   // range follows the model's size
+  floor.scale.setScalar(modelRadius * 40);
+  floor.position.set(modelCenter.x, modelBox.min.y - modelRadius * 0.0005, modelCenter.z);
+  buildCyc(); applyCyc();
+  applyLighting(false);
+  applyObjRot();
+  syncLightEditor();
+  buildMetalRanking();
+  applyMetals();
+  if (pendingSettings) { applySettings(pendingSettings); pendingSettings = null; }
+}
+
+function computePieces(meshes) {
+  pieceCount = 0;
+  meshes.forEach((m) => { const a = m.geometry.attributes._piece; if (a) for (let i = 0; i < a.count; i++) pieceCount = Math.max(pieceCount, a.array[i] + 1); });
+  pieceCount = Math.max(pieceCount, 1);
+  pieceBox = new Float32Array(pieceCount * 6);
+  for (let i = 0; i < pieceCount; i++) pieceBox.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], i * 6);
+  piecePart = new Array(pieceCount).fill('');
+  pieceVerts = new Uint32Array(pieceCount);
+  meshes.forEach((m) => {
+    const a = m.geometry.attributes._piece, p = m.geometry.attributes.position.array;
+    if (!a) return;
+    for (let v = 0; v < a.count; v++) {
+      const id = a.array[v], o = id * 6;
+      pieceVerts[id]++;
+      for (let k = 0; k < 3; k++) {
+        const x = p[v * 3 + k];
+        if (x < pieceBox[o + k]) pieceBox[o + k] = x;
+        if (x > pieceBox[o + 3 + k]) pieceBox[o + 3 + k] = x;
+      }
+      piecePart[id] = m.name;
+    }
+  });
+  pieceTex.dispose();
+  pieceTex = makePieceTex(pieceCount);
+  uniforms.uPieceTex.value = pieceTex;
+  selected = -1;
+  buildBreakdown();
+}
+
+// ---------- breakdown: major assemblies move as rigid groups along the cabinet depth ----------
+let pieceOff = new Float32Array(4), bdMaxX = 0, bdMaxY = 0, bdMaxZ = 0, bdGroup = new Uint8Array(0), bdDoor = new Uint8Array(0), bdSlot = new Uint8Array(0), bdMeta = null, doorSwing = 0;
+let pieceRow = new Float32Array(4), pieceRowP = new Float32Array(4), bdRowX = 0, bdRowY = 0, bdRowZ = 0, rowData = null;   // line-up: offset, and pivot / yaw per piece
+function updateDoors() {
+  doorSwing = 0;
+  const hinges = bdMeta ? bdMeta.hinges || [] : [];
+  for (let i = 0; i < 4; i++) {
+    const deg = +$('door' + i).value, h = hinges[i];
+    uniforms.uDoorA.value[i] = h ? h.sign * THREE.MathUtils.degToRad(deg) : 0;
+    $('door' + i + 'Val').textContent = deg + '°';
+    if (h && deg > 0) doorSwing = Math.max(doorSwing, h.w);
+  }
+}
+// Offsets for each group along the axis chosen in the panel (metres at Spacing 1).
+// Line-up positions depend on how far each column is turned: every column is placed from its turned footprint seen from above.
+// Columns whose footprints share x-range (the tucked panels) are stepped back in depth until their z-ranges clear, so nothing intersects.
+function rowLayout() {
+  if (!rowData) return;
+  const { list, coreAt, midX, midZ, gap, colOf } = rowData, fan = THREE.MathUtils.degToRad(+$('bdRowFan').value), core = THREE.MathUtils.degToRad(+$('bdRowCore').value);
+  for (const c of list) {
+    c.yaw = c.base + (c.side ? c.fan * fan : core);
+    const si = Math.abs(Math.sin(c.yaw)), co = Math.abs(Math.cos(c.yaw));
+    c.xH = co * c.w / 2 + si * c.t / 2; c.zH = si * c.w / 2 + co * c.t / 2;
+  }
+  const spacing = +$('bdRowGap').value / 100, wingsIn = +$('bdRowWings').value / 100;
+  // true footprint test (separating axes): turned panels can nest like louvres without touching
+  const clash = (a, b) => {
+    const ax = [[Math.cos(a.yaw), -Math.sin(a.yaw)], [Math.sin(a.yaw), Math.cos(a.yaw)], [Math.cos(b.yaw), -Math.sin(b.yaw)], [Math.sin(b.yaw), Math.cos(b.yaw)]];
+    const ext = (r, n) => (Math.abs(n[0] * Math.cos(r.yaw) - n[1] * Math.sin(r.yaw)) * r.w + Math.abs(n[0] * Math.sin(r.yaw) + n[1] * Math.cos(r.yaw)) * r.t) / 2;
+    return ax.every((n) => Math.abs((a.x - b.x) * n[0] + (a.z - b.z) * n[1]) < ext(a, n) + ext(b, n) + 0.02);
+  };
+  const centre = list[coreAt]; centre.x = midX; centre.z = 0;
+  const walk = (dir, xDir) => {                                  // outward from the core; screen right is -x
+    const placed = [centre];
+    const hits = (c) => placed.some((e) => clash(c, e));
+    // a column pulled in past the core's corner eases forward or back, whichever is the shorter way round it; if neither clears within a short move, it stops at contact
+    const passCore = (c) => { const z0 = c.z; for (let d = 0.02; d <= 0.7; d += 0.02) for (const z of [z0 - d, z0 + d]) { c.z = z; if (!clash(c, centre)) return true; } c.z = z0; return false; };
+    let wingZ = 0;
+    for (let i = coreAt + dir; i >= 0 && i < list.length; i += dir) {
+      const c = list[i], prev = list[i - dir], first = i === coreAt + dir;
+      c.x = prev.x + xDir * (prev.xH * prev.tuck + c.xH * c.tuck + gap) * spacing;
+      if (first) c.x -= xDir * wingsIn * 10 * gap;              // the whole wing follows, since each column is placed from the one before
+      c.z = prev.tuck < 1 && c.tuck < 1 ? prev.z : wingZ;
+      // ordinary columns slide outward until they just clear; tucked panels step back behind their neighbour instead
+      for (let n = 0; n < 400 && hits(c); n++) {
+        if (c.tuck < 1) c.z += 0.02;
+        else if (wingsIn > 0 && clash(c, centre) && passCore(c)) continue;
+        else c.x += xDir * 0.01;
+      }
+      if (first) wingZ = c.z;
+      placed.push(c);
+    }
+  };
+  walk(-1, 1); walk(1, -1);
+  bdRowX = bdRowZ = 0;
+  for (let i = 0; i < pieceCount; i++) {
+    const c = list[colOf[i]], dx = c.x - c.cx, dz = midZ + c.z - c.cz;
+    pieceRow[i * 4] = dx; pieceRow[i * 4 + 2] = dz;
+    pieceRowP[i * 4] = c.cx; pieceRowP[i * 4 + 1] = c.cz; pieceRowP[i * 4 + 2] = c.yaw;
+    bdRowX = Math.max(bdRowX, Math.abs(dx)); bdRowZ = Math.max(bdRowZ, Math.abs(dz));
+  }
+  if (uniforms.uPieceRow.value) uniforms.uPieceRow.value.needsUpdate = true;
+  if (uniforms.uPieceRowP.value) uniforms.uPieceRowP.value.needsUpdate = true;
+}
+function layoutBreakdown() {
+  if (!bdMeta) return;
+  const { S, W, H, doors } = bdMeta;
+  bdMaxX = bdMaxY = bdMaxZ = 0;
+  for (let i = 0; i < pieceCount; i++) {
+    let x = 0, z = 0;
+    const g = bdGroup[i], n = bdDoor[i];
+    if (g === 1) { z = -(1.9 + 0.4 * n) * S; x = doors.length ? doors[n].dx : 1.5 * W; }
+    else if (g === 2) { z = -1.1 * S; x = 0.9 * W; }
+    else if (g === 3) { z = 1.15 * S; x = -0.72 * W; }
+    const o = i * 6, y0 = pieceBox[o + 1], y1 = pieceBox[o + 4];
+    let y = 0;
+    if (y0 > modelBox.min.y + 0.955 * H) y = 0.56 * H;                          // top of the cabinet hovers just above the rest
+    else if (y1 > modelBox.min.y + 0.09 * H) y = 0.35 * H;                      // the whole middle rises together; only the base stays down
+    pieceOff[i * 4] = x; pieceOff[i * 4 + 1] = y; pieceOff[i * 4 + 2] = z;
+    const big = Math.max(pieceBox[o + 3] - pieceBox[o], y1 - y0, pieceBox[o + 5] - pieceBox[o + 2]);
+    pieceOff[i * 4 + 3] = bdSlot[i] + (big < 0.035 * H ? 16 : 0);        // +16 = small hardware: casts no floor shadow
+    bdMaxX = Math.max(bdMaxX, Math.abs(x)); bdMaxY = Math.max(bdMaxY, y); bdMaxZ = Math.max(bdMaxZ, Math.abs(z));
+  }
+  if (uniforms.uPieceOff.value) uniforms.uPieceOff.value.needsUpdate = true;
+}
+
+function buildBreakdown() {
+  const cfg = MODEL.breakdown, TW = PIECE_TEX_W, TH = Math.max(1, Math.ceil(pieceCount / TW));
+  pieceOff = new Float32Array(TW * TH * 4); pieceRow = new Float32Array(TW * TH * 4); pieceRowP = new Float32Array(TW * TH * 4); bdRowX = bdRowY = bdRowZ = 0; bdMeta = null;
+  if (!cfg) return;
+  const size = modelBox.getSize(new THREE.Vector3()), S = Math.max(size.z, 0.65 * size.x);
+  const box = (i) => { const o = i * 6; return { x0: pieceBox[o], y0: pieceBox[o + 1], z0: pieceBox[o + 2], x1: pieceBox[o + 3], y1: pieceBox[o + 4], z1: pieceBox[o + 5] }; };
+  const isDoorMesh = (i) => cfg.doorMesh.test(piecePart[i]);
+  const isDoorLayer = (i) => { if (!isDoorMesh(i)) return false; const b = box(i); return cfg.doorZ === undefined || (b.z0 + b.z1) / 2 < cfg.doorZ; };
+  // doors, ordered along x: the tall sheets in the door layer
+  const doors = [];
+  for (let i = 0; i < pieceCount; i++) {
+    if (!isDoorLayer(i)) continue;
+    const b = box(i);
+    if (b.y1 - b.y0 > 0.6 * size.y && b.x1 - b.x0 > 0.15 * size.x && b.z1 - b.z0 > 0.012) doors.push({ c: (b.x0 + b.x1) / 2, w: b.x1 - b.x0, x0: b.x0, x1: b.x1, z0: b.z0 });   // door leaves, not their thin window panes
+  }
+  doors.sort((a, b) => a.c - b.c);
+  // deadfront sheets (RDPs: big thin sheets in the band behind the doors)
+  const dead = [];
+  if (cfg.deadBand) for (let i = 0; i < pieceCount; i++) {
+    if (isDoorMesh(i)) continue;
+    const b = box(i), zc = (b.z0 + b.z1) / 2;
+    if (zc > cfg.deadBand[0] && zc < cfg.deadBand[1] && b.z1 - b.z0 < 0.03 && b.x1 - b.x0 > 0.3 && b.y1 - b.y0 > 1.5) dead.push(b);
+  }
+  bdGroup = new Uint8Array(pieceCount); bdDoor = new Uint8Array(pieceCount); bdSlot = new Uint8Array(pieceCount);
+  for (let i = 0; i < pieceCount; i++) {
+    const b = box(i), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, zc = (b.z0 + b.z1) / 2;
+    if (isDoorLayer(i)) {
+      let idx = 0; doors.forEach((d, k) => { if (Math.abs(cx - d.c) < Math.abs(cx - doors[idx].c)) idx = k; });
+      bdGroup[i] = 1; bdDoor[i] = idx; bdSlot[i] = idx + 1;
+    } else if (isDoorMesh(i)) { bdGroup[i] = 2; if (cfg.deadHinge && zc < cfg.deadHinge.belowZ) bdSlot[i] = doors.length + 1; }
+    else if (cfg.deadBand && zc > cfg.deadBand[0] && zc < cfg.deadBand[1] && dead.some((d) => cx > d.x0 - 0.01 && cx < d.x1 + 0.01 && cy > d.y0 - 0.01 && cy < d.y1 + 0.01)) bdGroup[i] = 2;
+    else if (cfg.shellSpan ? b.z1 - b.z0 > cfg.shellSpan * size.z
+                           : zc > cfg.rearZ || (b.x1 - b.x0 < 0.02 && b.y1 - b.y0 > 1 && b.z1 - b.z0 > 0.6 && Math.min(b.x0 - modelBox.min.x, modelBox.max.x - b.x1) < 0.1)) bdGroup[i] = 3;
+  }
+  // side-to-side row positions for the doors
+  { let x = 1.5 * size.x; doors.forEach((d) => { d.dx = x + d.w / 2 - d.c; x += d.w + 0.07 * size.x; }); }
+  bdMeta = { S, W: size.x, H: size.y, doors };
+  // hinge line for each door: the side carrying the hinge parts (a set of ~0.21 m tall leaves) unless the model says otherwise
+  const hinges = doors.map((d) => {
+    if (cfg.doorHinge) return { x: cfg.doorHinge.x, z: cfg.doorHinge.z, sign: d.c < cfg.doorHinge.x ? -1 : 1, w: d.w };
+    const edge = 0.16 * d.w; let lo = 0, hi = 0;
+    for (let i = 0; i < pieceCount; i++) {
+      if (!isDoorLayer(i)) continue;
+      const b = box(i), h = b.y1 - b.y0, c = (b.x0 + b.x1) / 2;
+      if (h > 0.055 * size.y && h < 0.075 * size.y && b.x1 - b.x0 < 0.06) { if (c < d.x0 + edge && c > d.x0 - 0.02) lo++; if (c > d.x1 - edge && c < d.x1 + 0.02) hi++; }
+    }
+    return hi >= lo ? { x: d.x1, z: d.z0, sign: -1, w: d.w } : { x: d.x0, z: d.z0, sign: 1, w: d.w };
+  });
+  const names = doors.length === 1 ? ['Door'] : doors.length === 2 ? ['Right door', 'Left door'] : ['Right door', 'Center door', 'Left door'];   // as seen from the front
+  if (cfg.deadHinge) { hinges.push({ x: cfg.deadHinge.x, z: cfg.deadHinge.z, sign: -1, w: doors[0] ? doors[0].w : size.x }); names.push('Deadfront'); }
+  bdMeta.hinges = hinges;
+  for (let i = 0; i < 4; i++) {
+    $('doorRow' + i).style.display = i < hinges.length ? '' : 'none';
+    if (i < hinges.length) { $('doorLabel' + i).textContent = names[i]; uniforms.uDoorH.value[i].set(hinges[i].x, hinges[i].z); }
+  }
+  updateDoors();
+  // Line-up: every assembly in one row across the frame, flat to the camera, around the core
+  {
+    const min = modelBox.min, max = modelBox.max, H = size.y, W = size.x, midX = (min.x + max.x) / 2, midZ = (min.z + max.z) / 2;
+    const cols = new Map();
+    const keys = new Array(pieceCount);
+    for (let i = 0; i < pieceCount; i++) {
+      const b = box(i), g = bdGroup[i], cx = (b.x0 + b.x1) / 2, zc = (b.z0 + b.z1) / 2;
+      const top = b.y0 > min.y + 0.955 * H, base = b.y1 <= min.y + 0.09 * H;
+      const side = b.x1 - b.x0 < 0.02 && b.y1 - b.y0 > 0.6 * H && b.z1 - b.z0 > 0.6 * size.z && Math.min(b.x0 - min.x, max.x - b.x1) < 0.1;
+      let k = 'core';
+      if (g === 1) k = 'door' + bdDoor[i];
+      else if (g === 2) { let idx = 0; doors.forEach((d, j) => { if (Math.abs(cx - d.c) < Math.abs(cx - doors[idx].c)) idx = j; }); k = 'dead' + idx; }
+      else if (top || base) k = 'core';
+      else if (side) k = cx > midX ? 'sideHi' : 'sideLo';
+      else if (g === 3) { let idx = 0; doors.forEach((d, j) => { if (Math.abs(cx - d.c) < Math.abs(cx - doors[idx].c)) idx = j; }); k = 'rear' + idx; }
+      else if (b.x1 - b.x0 < 0.45 * W && Math.abs(cx - midX) > 0.18 * W) k = (cx > midX ? 'bayHi' : 'bayLo') + (zc < midZ ? 'F' : 'B');
+      keys[i] = k;
+      const c = cols.get(k) || { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+      c.x0 = Math.min(c.x0, b.x0); c.x1 = Math.max(c.x1, b.x1); c.z0 = Math.min(c.z0, b.z0); c.z1 = Math.max(c.z1, b.z1);
+      cols.set(k, c);
+    }
+    const doorKeys = doors.map((_, i) => i).reverse();           // model +X is screen left when the front faces the camera
+    const rears = ['rear0', 'rear1', 'rear2', 'rear3'].filter((k) => cols.has(k)).reverse();
+    const order = ['sideHi', ...rears.slice(0, 1), ...doorKeys.map((i) => 'door' + i), 'bayHiF', 'bayHiB', 'core', 'bayLoB', 'bayLoF', ...doorKeys.map((i) => 'dead' + i), ...rears.slice(1), 'sideLo'].filter((k) => cols.has(k));
+    const coreAt = order.indexOf('core'), reachN = Math.max(coreAt, order.length - 1 - coreAt, 1);
+    const baseYaw = { sideHi: Math.PI / 2, sideLo: -Math.PI / 2 };
+    const list = order.map((k, i) => {
+      const c = cols.get(k), side = i < coreAt ? -1 : i > coreAt ? 1 : 0;
+      return { cx: (c.x0 + c.x1) / 2, cz: (c.z0 + c.z1) / 2, w: c.x1 - c.x0, t: c.z1 - c.z0, side, fan: side * (0.4 + 0.6 * Math.abs(i - coreAt) / reachN),
+               base: k.startsWith('rear') ? Math.PI : baseYaw[k] || 0, tuck: k.startsWith('side') ? 0.35 : k.startsWith('rear') ? 0.55 : 1 };   // wide panels slide partly behind their neighbour
+    });
+    const colAt = new Map(order.map((k, i) => [k, i])), colOf = new Int16Array(pieceCount), lifted = 0.13 * H;
+    bdRowY = 0;
+    for (let i = 0; i < pieceCount; i++) {
+      const k = keys[i], b = box(i), y = k !== 'core' ? lifted : b.y0 > min.y + 0.955 * H ? 0.3 * H : b.y1 <= min.y + 0.09 * H ? 0 : lifted;
+      colOf[i] = colAt.get(k); pieceRow[i * 4 + 1] = y; bdRowY = Math.max(bdRowY, y);
+    }
+    rowData = { list, coreAt, midX, midZ, gap: 0.035 * W, colOf };
+    if (uniforms.uPieceRow.value) uniforms.uPieceRow.value.dispose();
+    const rt = new THREE.DataTexture(pieceRow, TW, TH, THREE.RGBAFormat, THREE.FloatType);
+    rt.magFilter = rt.minFilter = THREE.NearestFilter; rt.needsUpdate = true;
+    uniforms.uPieceRow.value = rt;
+    if (uniforms.uPieceRowP.value) uniforms.uPieceRowP.value.dispose();
+    const rp = new THREE.DataTexture(pieceRowP, TW, TH, THREE.RGBAFormat, THREE.FloatType);
+    rp.magFilter = rp.minFilter = THREE.NearestFilter; rp.needsUpdate = true;
+    uniforms.uPieceRowP.value = rp;
+    rowLayout();
+  }
+  if (uniforms.uPieceOff.value) uniforms.uPieceOff.value.dispose();
+  const t = new THREE.DataTexture(pieceOff, TW, TH, THREE.RGBAFormat, THREE.FloatType);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true;
+  uniforms.uPieceOff.value = t;
+  layoutBreakdown();
+  $('bdGroups').textContent = `Doors (${doors.length}) · Deadfront · Core · ${cfg.shellSpan ? 'Enclosure' : 'Rear shell'} — ${pieceCount.toLocaleString()} pieces in 4 groups`;
+}
+
+// ---------- piece state ----------
+// R channel = metal (0 none, 1 copper, 2 silver); G = hidden; B = selected
+const CH = { metal: 0, hidden: 1, selected: 2 };
+const METAL = { none: 0, copper: 1, silver: 2 };
+let selected = -1;
+function setFlag(id, ch, on) { if (id >= 0 && id < pieceCount) pieceData[id * 4 + CH[ch]] = on ? 255 : 0; }
+function getFlag(id, ch) { return pieceData[id * 4 + CH[ch]] > 0; }
+function setMetal(id, m) { if (id >= 0 && id < pieceCount) pieceData[id * 4] = METAL[m]; }
+function getMetal(id) { return ['none', 'copper', 'silver'][pieceData[id * 4]] || 'none'; }
+function idsWith(ch) { const out = []; for (let i = 0; i < pieceCount; i++) if (getFlag(i, ch)) out.push(i); return out; }
+function idsWithMetal(m) { const out = []; for (let i = 0; i < pieceCount; i++) if (pieceData[i * 4] === METAL[m]) out.push(i); return out; }
+function clearFlag(ch) { for (let i = 0; i < pieceCount; i++) setFlag(i, ch, false); }
+function clearMetals() { for (let i = 0; i < pieceCount; i++) pieceData[i * 4] = 0; }
+function commitFlags() { pieceTex.needsUpdate = true; markShadows(); updatePieceInfo(); }
+
+function pieceDims(id) {
+  const o = id * 6;
+  return [pieceBox[o + 3] - pieceBox[o], pieceBox[o + 4] - pieceBox[o + 1], pieceBox[o + 5] - pieceBox[o + 2]];
+}
+
+// ---------- metal ranking ----------
+// Every interior piece of the main cabinet body gets a "busbar-likeness" score. Pieces ≥16 mm thick are silver
+// candidates (tin-plated main bus / neutral / ground bars); thinner ones are copper candidates (links, tabs, connectors).
+// The Copper/Silver parts sliders take the top N of each ranked list. Pieces matching the strict busbar rule rank
+// first, and the slider defaults equal that count. Clicks with Toggle copper/silver are stored as overrides on top.
+const smooth = (e0, e1, x) => { const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1); return t * t * (3 - 2 * t); };
+const logBell = (x, mu, s) => Math.exp(-((Math.log(Math.max(x, 1e-6) / mu) / s) ** 2));
+
+function strictRule(a, b, c, verts) {
+  if (a >= 0.005 && a <= 0.02 && b >= 0.025 && b <= 0.115 && c >= 1.8 * b && c <= 0.8) return true;
+  return a >= 0.015 && a <= 0.025 && b >= 0.12 && b <= 0.16 && c >= 0.35 && c <= 0.55 && verts >= 1000;
+}
+
+function scorePiece(id) {
+  if (piecePart[id] !== mainPart) return null;
+  const o = id * 6, mn = modelBox.min, mx = modelBox.max;
+  const cx = (pieceBox[o] + pieceBox[o + 3]) / 2, cy = (pieceBox[o + 1] + pieceBox[o + 4]) / 2, cz = (pieceBox[o + 2] + pieceBox[o + 5]) / 2;
+  if (cy >= mn.y + 0.95 * (mx.y - mn.y)) return null;                                       // roof zone
+  if (Math.min(cx - mn.x, mx.x - cx) < 0.06 || Math.min(cz - mn.z, mx.z - cz) < 0.06) return null; // outer skin
+  const [a, b, c] = pieceDims(id).sort((x, y) => x - y);
+  if (a <= 0 || c > 1.2) return null;
+  const cls = a >= 0.016 ? 'silver' : 'copper';
+  const flat = smooth(0.7, 0.25, a / b), elong = smooth(1.2, 3.0, c / b);
+  const drill = Math.min(1, Math.log(Math.max(pieceVerts[id], 24) / 24) / Math.log(40));
+  const thick = logBell(a, cls === 'silver' ? 0.019 : 0.009, 0.45), wide = logBell(b, cls === 'silver' ? 0.09 : 0.04, 0.9);
+  const score = flat * elong * thick * wide * (0.8 + 0.2 * drill);
+  const rule = strictRule(a, b, c, pieceVerts[id]);
+  if (!rule && score < 0.001) return null;
+  return { cls, score: score + (rule ? 1 : 0), rule };
+}
+
+let mainPart = '';
+const metalRank = { copper: [], silver: [] }, metalDefault = { copper: 0, silver: 0 };
+const metalOverrides = new Map(); // piece id -> 'copper' | 'silver' | 'none'
+const PREFERRED_COUNTS = { copper: 82, silver: 6 };
+function buildMetalRanking() {
+  if (MODEL.fileMaterials && !MODEL.guessMetals) {
+    metalOverrides.clear();
+    ['copper', 'silver'].forEach((cls) => { metalRank[cls] = []; metalDefault[cls] = 0; $(cls + 'Count').max = 0; $(cls + 'Count').value = 0; });
+    return;
+  }
+  const counts = {};
+  piecePart.forEach((n) => (counts[n] = (counts[n] || 0) + 1));
+  mainPart = Object.keys(counts).sort((x, y) => counts[y] - counts[x])[0] || '';
+  const cands = { copper: [], silver: [] };
+  const ruleCount = { copper: 0, silver: 0 };
+  for (let i = 0; i < pieceCount; i++) {
+    const r = scorePiece(i);
+    if (!r) continue;
+    cands[r.cls].push([r.score, i]);
+    if (r.rule) ruleCount[r.cls]++;
+  }
+  metalOverrides.clear();
+  ['copper', 'silver'].forEach((cls) => {
+    metalRank[cls] = cands[cls].sort((x, y) => y[0] - x[0]).map((x) => x[1]);
+    // Default = preferred count for this model (from saved settings), else the strict-rule count
+    metalDefault[cls] = Math.min(PREFERRED_COUNTS[cls] ?? ruleCount[cls], metalRank[cls].length);
+    const el = $(cls + 'Count');
+    el.max = metalRank[cls].length;
+    el.value = metalDefault[cls];
+  });
+}
+
+function applyMetals() {
+  clearMetals();
+  ['copper', 'silver'].forEach((cls) => {
+    const n = +$(cls + 'Count').value;
+    metalRank[cls].slice(0, n).forEach((id) => setMetal(id, cls));
+    $(cls + 'CountVal').textContent = `${n} / ${metalRank[cls].length}`;
+  });
+  metalOverrides.forEach((m, id) => setMetal(id, m));
+  commitFlags();
+}
+
+function autoCopper() {
+  metalOverrides.clear();
+  $('copperCount').value = metalDefault.copper;
+  $('silverCount').value = metalDefault.silver;
+  applyMetals();
+  $('pieceInfo').textContent = `Reset to ${metalDefault.copper} copper and ${metalDefault.silver} silver busbar pieces.`;
+}
+
+function updatePieceInfo() {
+  if (selected < 0) return;
+  const d = pieceDims(selected).map((x) => Math.round(x * 1000));
+  const m = getMetal(selected);
+  $('pieceInfo').innerHTML = `Piece #${selected} · ${piecePart[selected]}<br>${d[0]} × ${d[1]} × ${d[2]} mm` +
+    (m === 'copper' ? ' · <span style="color:#d3633d">copper</span>' : m === 'silver' ? ' · <span style="color:#cfcfcf">silver</span>' : '');
+}
+
+function onPieceClick(id) {
+  const mode = $('clickMode').value;
+  if (id < 0) { if (selected >= 0) setFlag(selected, 'selected', false); selected = -1; $('pieceInfo').textContent = ''; commitFlags(); return; }
+  if (selected >= 0) setFlag(selected, 'selected', false);
+  selected = id;
+  if (mode === 'copper' || mode === 'silver') {
+    const m = getMetal(id) === mode ? 'none' : mode;
+    metalOverrides.set(id, m);
+    setMetal(id, m);
+  }
+  if (mode === 'hide') { setFlag(id, 'hidden', true); selected = -1; $('pieceInfo').textContent = `Hid piece #${id}.`; }
+  if (mode === 'isolate') { for (let i = 0; i < pieceCount; i++) setFlag(i, 'hidden', i !== id); }
+  if (selected >= 0) setFlag(selected, 'selected', true);
+  commitFlags();
+}
+
+function loadURL(url) {
+  showLoader('Downloading model…', 0);
+  new GLTFLoader().load(url,
+    (gltf) => { showLoader('Preparing geometry…', 1); requestAnimationFrame(() => { setModel(gltf.scene); hideLoader(); }); },
+    (e) => { if (e.total) showLoader(`Downloading model… ${(e.loaded / 1e6).toFixed(0)} / ${(e.total / 1e6).toFixed(0)} MB`, e.loaded / e.total); },
+    (err) => { showLoader('Failed to load ' + url + ' — run via a local server (see README). ' + err.message); console.error(err); });
+}
+
+function loadFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  showLoader('Reading ' + file.name + '…', 0);
+  const reader = new FileReader();
+  reader.onprogress = (e) => e.total && showLoader('Reading ' + file.name + '…', e.loaded / e.total);
+  reader.onload = () => {
+    try {
+      if (ext === 'glb' || ext === 'gltf') {
+        new GLTFLoader().parse(reader.result, '', (g) => { setModel(g.scene); hideLoader(); });
+      } else if (ext === 'obj') {
+        setModel(new OBJLoader().parse(new TextDecoder().decode(reader.result))); hideLoader();
+      } else if (ext === 'stl') {
+        setModel(new THREE.Mesh(new STLLoader().parse(reader.result))); hideLoader();
+      } else showLoader('Unsupported file type: .' + ext);
+    } catch (err) { showLoader('Error: ' + err.message); console.error(err); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ---------- framing / views ----------
+function frame(resetGrid) {
+  const box = new THREE.Box3().setFromObject(root);
+  if (box.isEmpty()) return;
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  modelRadius = sphere.radius; modelCenter.copy(sphere.center);
+  if (resetGrid) {
+    const size = Math.pow(10, Math.ceil(Math.log10(modelRadius * 4)));
+    scene.remove(grid);
+    grid.geometry.dispose();
+    const g = new THREE.GridHelper(size, 20, 0x555a66, 0x33363d);
+    grid.geometry = g.geometry;
+    grid.position.set(modelCenter.x, box.min.y, modelCenter.z);
+    scene.add(grid);
+    axes.scale.setScalar(modelRadius);
+    axes.position.copy(grid.position);
+    persp.near = modelRadius / 1000; persp.far = modelRadius * 100;
+    ortho.near = -modelRadius * 100; ortho.far = modelRadius * 100;
+  }
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  if (!isFinite(dir.x) || dir.lengthSq() === 0) dir.set(1, 0.7, 1).normalize();
+  fitTo(dir);
+}
+
+function fitTo(dir) {
+  const dist = modelRadius / Math.sin(THREE.MathUtils.degToRad(persp.fov / 2)) * 1.1;
+  controls.target.copy(modelCenter);
+  persp.position.copy(modelCenter).addScaledVector(dir, dist);
+  ortho.position.copy(persp.position);
+  ortho.zoom = 1;
+  updateOrtho();
+  camera.lookAt(modelCenter);
+  controls.update();
+}
+
+const VIEWS = {
+  iso: [-1, 0.75, -1], front: [0, 0, -1], top: [0, 1, -0.0001], right: [-1, 0, 0], back: [0, 0, 1], left: [1, 0, 0],  // doors face -Z
+};
+function setView(name) { fitTo(new THREE.Vector3(...VIEWS[name]).normalize().applyAxisAngle(Y_AXIS, objRad())); }   // follows the cabinet's rotation
+
+function updateOrtho() {
+  const h = modelRadius * 1.15, w = h * aspect();
+  Object.assign(ortho, { left: -w, right: w, top: h, bottom: -h });
+  ortho.updateProjectionMatrix();
+}
+
+function switchCamera(kind) {
+  const next = kind === 'ortho' ? ortho : persp;
+  next.position.copy(camera.position);
+  next.quaternion.copy(camera.quaternion);
+  camera = next;
+  controls.object = camera;
+  updateOrtho();
+  controls.update();
+}
+
+// double-click to set orbit pivot
+const raycaster = new THREE.Raycaster();
+renderer.domElement.addEventListener('dblclick', (e) => {
+  if (uniforms.uExplode.value > 0 || $('section').checked) return; // CPU raycast doesn't see shader changes
+  const p = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(p, camera);
+  const hit = raycaster.intersectObject(root, true).find((h) => h.object.visible);
+  if (hit) { controls.target.copy(hit.point); controls.update(); }
+});
+
+// single click (no drag) picks a piece
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { if (tween) tween.cam = null; if (e.button === 0) downAt = [e.clientX, e.clientY, performance.now()]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || e.button !== 0) return;
+  const [x, y, t] = downAt; downAt = null;
+  if (Math.hypot(e.clientX - x, e.clientY - y) > 4 || performance.now() - t > 500) return;
+  onPieceClick(pickPiece(e.clientX, e.clientY));
+});
+
+// ---------- settings export / import ----------
+let pendingSettings = null;
+const SETTING_IDS = ['matMode', 'shading', 'wire', 'xray', 'color', 'metal', 'rough', 'gradDirSlate', 'gradDirTeal', 'gradSlate0', 'gradSlate1', 'gradSlate2', 'gradTeal0', 'gradTeal1', 'gradTeal2', ...COPPER_IDS, 'bgStyle', 'bgYaw', 'bgLight', 'bgCrease', 'bg', 'grid', 'axes', 'env', 'spin', 'cam',
+  'lightPreset', 'lightFollow', 'lightShow', 'lightAngle', 'camFill', 'lightPower', 'exposure', 'shadows', 'shadowStrength', 'shadowSoft', 'shadowFade', 'shadowFade',
+  'objRot', 'door0', 'door1', 'door2', 'door3', 'breakdown', 'bdSide', 'bdLift', 'bdRow', 'bdRowGap', 'bdRowWings', 'bdRowFan', 'bdRowCore', 'explode', 'explodeDir', 'section', 'secAxis', 'secPos', 'secFlip', 'secMode', 'copperColor', 'copperRough',
+  'copperCount', 'silverColor', 'silverGrad', 'silverRough', 'silverCount', 'clickMode',
+  'camFov', 'renderStyle', 'bpInk', 'bpPaper', 'bpWeight', 'bpCrease', 'bpDepth', 'bpMinSize', 'bpQuality', 'bpGrid', 'bpTint'];
+const vec = (v) => [v.x, v.y, v.z].map((n) => +n.toFixed(4));
+
+function collectSettings() {
+  const controlsOut = {};
+  SETTING_IDS.forEach((id) => { const el = $(id); controlsOut[id] = el.type === 'checkbox' ? el.checked : (el.type === 'range' ? +el.value : el.value); });
+  const parts = {};
+  root.traverse((o) => { if (o.isMesh) parts[o.name] = o.visible; });
+  return {
+    version: 1,
+    model: MODEL_URL,
+    savedAt: new Date().toISOString(),
+    controls: controlsOut,
+    camera: { type: $('cam').value, position: vec(camera.position), target: vec(controls.target), zoom: +camera.zoom.toFixed(4) },
+    parts,
+    lights: rig,
+    metalOverrides: Object.fromEntries(metalOverrides),
+    copperPieces: idsWithMetal('copper'), // resulting lists, for reference
+    silverPieces: idsWithMetal('silver'),
+    hiddenPieces: idsWith('hidden'),
+  };
+}
+
+function applySettings(s) {
+  if (!pieceCount || root.children.length === 0) { pendingSettings = s; return; }
+  Object.entries(s.controls || {}).forEach(([id, v]) => {
+    const el = $(id); if (!el) return;
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change'));
+  });
+  if (s.parts) {
+    root.traverse((o) => { if (o.isMesh && o.name in s.parts) o.visible = s.parts[o.name]; });
+    syncGlass();
+    document.querySelectorAll('#parts input').forEach((el) => (el.checked = el._mesh ? el._mesh.visible : el.checked));
+  }
+  if (s.lights) { rig = JSON.parse(JSON.stringify(s.lights)); rig.preset = $('lightPreset').value; applyLighting(false); }
+  syncLightEditor();
+  metalOverrides.clear();
+  if (s.metalOverrides) {
+    Object.entries(s.metalOverrides).forEach(([id, m]) => metalOverrides.set(+id, m));
+  } else if (Array.isArray(s.copperPieces) || Array.isArray(s.silverPieces)) {
+    // older settings without sliders: reproduce the exact lists
+    $('copperCount').value = 0; $('silverCount').value = 0;
+    (s.copperPieces || []).forEach((i) => metalOverrides.set(i, 'copper'));
+    (s.silverPieces || []).forEach((i) => metalOverrides.set(i, 'silver'));
+  }
+  applyMetals();
+  if (Array.isArray(s.hiddenPieces)) { clearFlag('hidden'); s.hiddenPieces.forEach((i) => setFlag(i, 'hidden', true)); }
+  commitFlags();
+  if (s.camera) {
+    camera.position.fromArray(s.camera.position);
+    controls.target.fromArray(s.camera.target);
+    if (s.camera.zoom) { camera.zoom = s.camera.zoom; camera.updateProjectionMatrix(); }
+    controls.update();
+  }
+  readCameraUI();
+  $('settingsMsg').textContent = 'Settings applied.';
+}
+
+$('copySettings').onclick = async () => {
+  const txt = JSON.stringify(collectSettings(), null, 2);
+  try { await navigator.clipboard.writeText(txt); $('settingsMsg').textContent = 'Copied to clipboard.'; }
+  catch { $('settingsMsg').textContent = 'Clipboard blocked — use Download instead.'; }
+};
+$('saveSettings').onclick = () => {
+  const blob = new Blob([JSON.stringify(collectSettings(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'settings.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('settingsMsg').textContent = 'Downloaded settings.json.';
+};
+$('loadSettings').onclick = () => $('settingsFile').click();
+$('settingsFile').onchange = (e) => { const f = e.target.files[0]; if (f) readSettingsFile(f); e.target.value = ''; };
+function readSettingsFile(f) {
+  f.text().then((t) => applySettings(JSON.parse(t))).catch((err) => ($('settingsMsg').textContent = 'Invalid JSON: ' + err.message));
+}
+
+// ---------- saved views ----------
+// A view stores only *what* is shown (explode, section cut, metal counts, overrides, hidden pieces, part
+// visibility) — not camera or colors. Starting views come from views.json; your edits persist in this browser.
+const VIEW_SET_IDS = ['explodeDir', 'secAxis', 'secFlip', 'secMode', 'section'];   // stored per view (section changes are swept, see planSectionTween)
+const VIEW_TWEEN_IDS = ['explode', 'secPos', 'copperCount', 'silverCount', 'breakdown', 'bdSide', 'bdLift', 'bdRow', 'bdRowGap', 'bdRowWings', 'bdRowFan', 'bdRowCore', 'door0', 'door1', 'door2', 'door3'];        // animated
+const VIEWS_KEY = MODEL.viewsKey;
+let savedViews = [], activeView = null, tween = null, camFillBase = null, camBase = null, viewBase = {};
+
+function collectView(name) {
+  const c = {};
+  [...VIEW_SET_IDS, ...VIEW_TWEEN_IDS].forEach((id) => { const el = $(id); c[id] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value; });
+  const parts = {};
+  root.traverse((o) => { if (o.isMesh) parts[o.name] = o.visible; });
+  const v = { name, controls: c, parts, metalOverrides: Object.fromEntries(metalOverrides), hiddenPieces: idsWith('hidden') };
+  if ($('viewCam').checked) v.camera = { position: vec(worldToObj(camera.position)), target: vec(worldToObj(controls.target)), fov: +persp.fov.toFixed(2) };
+  return v;
+}
+
+function applyView(v) {
+  if (!pieceCount) return;
+  const c = v.controls || {};
+  if ('explodeDir' in c) { $('explodeDir').value = c.explodeDir; $('explodeDir').dispatchEvent(new Event('change')); }
+  planSectionTween(c);
+  if (v.parts) {
+    root.traverse((o) => { if (o.isMesh && o.name in v.parts) o.visible = v.parts[o.name]; });
+    syncGlass();
+    document.querySelectorAll('#parts input').forEach((el) => { if (el._mesh) el.checked = el._mesh.visible; });
+  }
+  metalOverrides.clear();
+  Object.entries(v.metalOverrides || {}).forEach(([id, m]) => metalOverrides.set(+id, m));
+  clearFlag('hidden');
+  (v.hiddenPieces || []).forEach((i) => setFlag(i, 'hidden', true));
+  const from = {}, to = {};
+  VIEW_TWEEN_IDS.forEach((id) => { if (id in c && id !== 'secPos') { from[id] = +$(id).value; to[id] = +c[id]; } });
+  for (const id of ['breakdown', 'bdSide', 'bdLift', 'bdRow', 'bdRowFan', 'bdRowCore', 'door0', 'door1', 'door2', 'door3']) if (!(id in c)) { from[id] = +$(id).value; to[id] = 0; }          // older views: assembled
+  // optional per-view cabinet rotation; other views return to yours
+  const viewRot = 'objRot' in c ? +c.objRot : ('objRot' in viewBase ? viewBase.objRot : +$('objRot').value);
+  if ('objRot' in c) { if (!('objRot' in viewBase)) viewBase.objRot = +$('objRot').value; from.objRot = +$('objRot').value; to.objRot = +c.objRot; }
+  else if ('objRot' in viewBase) { from.objRot = +$('objRot').value; to.objRot = viewBase.objRot; delete viewBase.objRot; }
+  // optional per-view sweep angle and light rotation, so a saved camera keeps its staging; other views restore yours
+  for (const id of ['bgYaw', 'lightAngle']) {
+    if (id in c) { if (!(id in viewBase)) viewBase[id] = +$(id).value; from[id] = +$(id).value; to[id] = wrap180(+c[id] + viewRot); }
+    else if (id in viewBase) { from[id] = +$(id).value; to[id] = viewBase[id]; delete viewBase[id]; }
+  }
+  // optional per-view backdrop; other views restore yours
+  if ('bgStyle' in c) { if (!('bgStyle' in viewBase)) viewBase.bgStyle = $('bgStyle').value; if ($('bgStyle').value !== c.bgStyle) { $('bgStyle').value = c.bgStyle; applyBackdrop(); } }
+  else if ('bgStyle' in viewBase) { if ($('bgStyle').value !== viewBase.bgStyle) { $('bgStyle').value = viewBase.bgStyle; applyBackdrop(); } delete viewBase.bgStyle; }
+  // optional per-view Camera fill (close-ups lift the interior); views without it restore your own setting
+  if ('camFill' in c) { if (camFillBase === null) camFillBase = +$('camFill').value; from.camFill = +$('camFill').value; to.camFill = +c.camFill; }
+  else if (camFillBase !== null) { from.camFill = +$('camFill').value; to.camFill = camFillBase; camFillBase = null; }
+  // Camera: views with a saved angle glide to it, remembering where you were; views without one glide back
+  // out to that remembered spot (so leaving a close-up zooms out again).
+  let camTo = null;
+  if (v.camera) {
+    if (!camBase) camBase = { p: camera.position.clone(), t: controls.target.clone(), f: persp.fov };
+    camTo = { p: objToWorld(new THREE.Vector3().fromArray(v.camera.position), viewRot), t: objToWorld(new THREE.Vector3().fromArray(v.camera.target), viewRot), f: v.camera.fov ?? persp.fov };
+  } else if (camBase) { camTo = camBase; camBase = null; }
+  tween = { from, to, t0: performance.now(), dur: camTo ? 1800 : 900 };
+  if (camTo) {   // orbit around a moving target, so it swings rather than cutting through the model
+    tween.cam = { p0: camera.position.clone(), t0: controls.target.clone(), p1: camTo.p.clone(), t1: camTo.t.clone(), f0: persp.fov, f1: camTo.f ?? persp.fov };
+  }
+  applyMetals();
+  updateSection();
+  activeView = v.name;
+  renderViews();
+}
+
+// ---- section cut transitions: sweep the cut plane instead of switching it, so pieces come and go progressively ----
+// "Full" = the cut position that removes nothing (top of the range, or bottom when the kept side is flipped).
+let secTween = null;
+const setSec = (id, v) => { const el = $(id); if (el.type === 'checkbox') el.checked = !!v; else el.value = v; };
+function planSectionTween(c) {
+  const DUR = 1100;
+  const cur = { on: $('section').checked, axis: $('secAxis').value, flip: $('secFlip').checked, pos: +$('secPos').value };
+  const tgt = { on: 'section' in c ? !!c.section : cur.on, axis: c.secAxis ?? cur.axis, flip: 'secFlip' in c ? !!c.secFlip : cur.flip,
+                mode: c.secMode ?? $('secMode').value, pos: 'secPos' in c ? +c.secPos : cur.pos };
+  const full = (flip) => (flip ? 0 : 1);
+  const adopt = (on) => { setSec('secAxis', tgt.axis); setSec('secFlip', tgt.flip); setSec('secMode', tgt.mode); setSec('section', on); };
+  const sweepIn = { before: () => { adopt(true); setSec('secPos', full(tgt.flip)); }, from: full(tgt.flip), to: tgt.pos, dur: DUR };
+  const phases = [];
+  if (!cur.on && !tgt.on) { adopt(false); setSec('secPos', tgt.pos); }
+  else if (!cur.on && tgt.on) phases.push(sweepIn);
+  else if (cur.on && !tgt.on) phases.push({ from: cur.pos, to: full(cur.flip), dur: DUR, after: () => { adopt(false); setSec('secPos', tgt.pos); } });
+  else if (cur.axis === tgt.axis && cur.flip === tgt.flip) { setSec('secMode', tgt.mode); phases.push({ from: cur.pos, to: tgt.pos, dur: DUR }); }
+  else phases.push({ from: cur.pos, to: full(cur.flip), dur: DUR * 0.6 }, { ...sweepIn, dur: DUR * 0.6 });
+  secTween = phases.length ? { phases, i: 0, t0: performance.now(), started: false } : null;
+  updateSection();
+}
+function stepSectionTween(now) {
+  if (!secTween) return;
+  const ph = secTween.phases[secTween.i];
+  if (!secTween.started) { ph.before && ph.before(); secTween.started = true; secTween.t0 = now; }
+  const k = Math.min(1, (now - secTween.t0) / ph.dur), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  setSec('secPos', ph.from + (ph.to - ph.from) * e);
+  if (k >= 1) {
+    ph.after && ph.after();
+    secTween.i++; secTween.started = false;
+    if (secTween.i >= secTween.phases.length) secTween = null;
+  }
+  updateSection();
+}
+const sph = (o) => { const r = o.length(); return { r, az: Math.atan2(o.x, o.z), el: Math.asin(THREE.MathUtils.clamp(o.y / r, -1, 1)) }; };
+function stepTween(now) {
+  if (!tween) return;
+  const k = Math.min(1, (now - tween.t0) / tween.dur);
+  const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;   // ease-in-out cubic
+  if (tween.cam) {
+    const c = tween.cam, a = sph(c.p0.clone().sub(c.t0)), b = sph(c.p1.clone().sub(c.t1));
+    let dAz = b.az - a.az; dAz = Math.atan2(Math.sin(dAz), Math.cos(dAz));            // shortest way round
+    const r = Math.exp(Math.log(a.r) + (Math.log(b.r) - Math.log(a.r)) * e);          // even-feeling zoom
+    const az = a.az + dAz * e, el = a.el + (b.el - a.el) * e;
+    controls.target.lerpVectors(c.t0, c.t1, e);
+    camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(r).add(controls.target);
+    camera.lookAt(controls.target);
+    if (c.f1 !== undefined && camera === persp) { persp.fov = c.f0 + (c.f1 - c.f0) * e; persp.updateProjectionMatrix(); }
+  }
+  Object.keys(tween.to).forEach((id) => {
+    let val = tween.from[id] + (tween.to[id] - tween.from[id]) * e;
+    if (id.endsWith('Count')) val = Math.round(val);
+    $(id).value = val;
+    $(id).dispatchEvent(new Event('input'));
+  });
+  if (k >= 1) tween = null;
+}
+
+const viewSeenKey = (v) => (v.rev ? `${v.name}@${v.rev}` : v.name);
+function storeViews() { try { localStorage.setItem(VIEWS_KEY, JSON.stringify(savedViews)); } catch {} }
+function readStoredViews() { try { return JSON.parse(localStorage.getItem(VIEWS_KEY)); } catch { return null; } }
+
+function renderViews() {
+  const el = $('viewList'); el.innerHTML = '';
+  if (!savedViews.length) { el.innerHTML = '<div style="color:var(--muted);font-size:11px">No saved views yet.</div>'; return; }
+  savedViews.forEach((v, i) => {
+    const row = document.createElement('div'); row.className = 'view-row';
+    const apply = document.createElement('button');
+    apply.className = 'apply' + (v.name === activeView ? ' active' : '');
+    apply.textContent = v.name; apply.title = v.name;
+    apply.onclick = () => applyView(v);
+    const del = document.createElement('button');
+    del.className = 'del'; del.textContent = '×'; del.title = 'Delete view';
+    del.onclick = () => { savedViews.splice(i, 1); storeViews(); renderViews(); $('viewsMsg').textContent = `Deleted “${v.name}”.`; };
+    const upd = document.createElement('button');
+    upd.className = 'del'; upd.textContent = '↻'; upd.title = 'Update this view with what you see now' + (v.camera ? ' (including camera)' : '');
+    upd.onclick = () => {
+      const nv = collectView(v.name);
+      if ((v.camera || $('viewCam').checked) && !nv.camera) nv.camera = { position: vec(worldToObj(camera.position)), target: vec(worldToObj(controls.target)), fov: +persp.fov.toFixed(2) };
+      if (v.controls && 'camFill' in v.controls) nv.controls.camFill = +$('camFill').value;
+      for (const id of ['bgYaw', 'lightAngle']) if (v.controls && id in v.controls) nv.controls[id] = wrap180(+$(id).value - +$('objRot').value);
+      if (v.controls && 'objRot' in v.controls) nv.controls.objRot = +$('objRot').value;
+      if (v.controls && 'bgStyle' in v.controls) nv.controls.bgStyle = $('bgStyle').value;
+      savedViews[i] = nv; activeView = v.name; storeViews(); renderViews();
+      $('viewsMsg').textContent = `Updated “${v.name}”` + (nv.camera ? ' with this camera angle.' : '.');
+    };
+    row.append(apply, upd, del);
+    el.appendChild(row);
+  });
+}
+
+$('saveView').onclick = () => {
+  if (!pieceCount) return;
+  const name = $('viewName').value.trim() || `View ${savedViews.length + 1}`;
+  const v = collectView(name);
+  const i = savedViews.findIndex((x) => x.name === name);
+  if (i >= 0) savedViews[i] = v; else savedViews.push(v);
+  activeView = name;
+  storeViews(); renderViews();
+  $('viewName').value = '';
+  $('viewsMsg').textContent = i >= 0 ? `Updated “${name}”.` : `Saved “${name}”.`;
+};
+$('viewName').onkeydown = (e) => { if (e.key === 'Enter') $('saveView').click(); };
+const viewsJSON = () => JSON.stringify({ version: 1, views: savedViews }, null, 2);
+$('copyViews').onclick = async () => {
+  try { await navigator.clipboard.writeText(viewsJSON()); $('viewsMsg').textContent = 'Views copied to clipboard.'; }
+  catch { $('viewsMsg').textContent = 'Clipboard blocked — use Download.'; }
+};
+$('downloadViews').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([viewsJSON()], { type: 'application/json' }));
+  a.download = 'views.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('viewsMsg').textContent = 'Downloaded views.json.';
+};
+
+// Starting views: views.json, plus/overridden by anything saved in this browser.
+fetch(MODEL.views, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((file) => {
+  const stored = readStoredViews();
+  savedViews = stored ?? (file && file.views) ?? [];
+  if (stored && file && file.views) {                        // pick up views newly added to views.json
+    const known = new Set(JSON.parse(localStorage.getItem(VIEWS_KEY + '.seen') || '[]'));
+    let changed = false;
+    file.views.forEach((v) => {                              // a view with a new "rev" in views.json replaces this browser's older copy
+      if (known.has(viewSeenKey(v))) return;
+      const at = savedViews.findIndex((x) => x.name === v.name);
+      if (at < 0) { savedViews.push(v); changed = true; } else if (v.rev) { savedViews[at] = v; changed = true; }
+    });
+    if (changed) storeViews();
+  }
+  try { if (file && file.views) localStorage.setItem(VIEWS_KEY + '.seen', JSON.stringify(file.views.map(viewSeenKey))); } catch {}
+  renderViews();
+});
+
+$('copperColor').oninput = (e) => uniforms.uCopperColor.value.set(e.target.value);
+$('copperRough').oninput = (e) => (uniforms.uCopperRough.value = +e.target.value);
+$('autoCopper').onclick = autoCopper;
+$('silverColor').oninput = (e) => uniforms.uSilverColor.value.set(e.target.value);
+$('silverGrad').oninput = (e) => (uniforms.uSilverGrad.value = +e.target.value);
+$('silverRough').oninput = (e) => (uniforms.uSilverRough.value = +e.target.value);
+$('copperCount').oninput = applyMetals;
+$('silverCount').oninput = applyMetals;
+$('clearCopper').onclick = () => {
+  metalOverrides.clear(); $('copperCount').value = 0; $('silverCount').value = 0;
+  applyMetals(); $('pieceInfo').textContent = 'Metals cleared.';
+};
+$('unhideAll').onclick = () => { clearFlag('hidden'); commitFlags(); };
+
+// ---------- UI ----------
+const syncGlass = () => root.traverse((o) => { if (o.isMesh && o.userData.glass) o.userData.glass.visible = o.visible; });
+function buildPartsList(meshes) {
+  const el = $('parts'); el.innerHTML = '';
+  meshes.forEach((m) => { if (m.name.endsWith('(glass)')) { const owner = meshes.find((o) => o.name === m.name.replace(/_?\(glass\)$/, '')); if (owner) owner.userData.glass = m; } });
+  meshes.filter((m) => !m.name.endsWith('(glass)')).forEach((m, i) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const id = 'part' + i;
+    const tris = (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+    row.innerHTML = `<label for="${id}">${(m.name || 'Part ' + (i + 1)).replace(/_/g, ' ')} <span style="color:var(--muted)">${fmt(tris)}</span></label>
+      <input type="checkbox" id="${id}" checked />`;
+    const cb = row.querySelector('input');
+    cb._mesh = m;
+    cb.onchange = (e) => { m.visible = e.target.checked; syncGlass(); markShadows(); };
+    el.appendChild(row);
+  });
+}
+
+const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+let statText = '';
+function updateStats(meshes) {
+  let v = 0, t = 0;
+  meshes.forEach((m) => { v += m.geometry.attributes.position.count; t += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; });
+  const box = new THREE.Box3().setFromObject(root), s = box.getSize(new THREE.Vector3());
+  statText = `${fmt(v)} verts · ${fmt(t)} tris · ${meshes.length} parts<br>size ${s.x.toFixed(2)} × ${s.y.toFixed(2)} × ${s.z.toFixed(2)}`;
+}
+
+$('shading').onchange = (e) => { material.flatShading = e.target.value === 'flat'; material.needsUpdate = true; };
+$('wire').onchange = (e) => (material.wireframe = e.target.checked);
+$('xray').onchange = (e) => { material.transparent = e.target.checked; material.opacity = e.target.checked ? 0.25 : 1; material.depthWrite = !e.target.checked; };
+$('color').oninput = (e) => material.color.set(e.target.value);
+$('metal').oninput = (e) => (material.metalness = +e.target.value);
+$('rough').oninput = (e) => (material.roughness = +e.target.value);
+// ---------- backdrops ----------
+// Painted into a canvas texture (so screenshots include them). Repainted on resize to match the aspect ratio.
+function seeded(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
+function paintBackdrop(style) {
+  const w = Math.min(2400, Math.round(innerWidth * Math.min(devicePixelRatio, 1.5)));
+  const h = Math.round(w * innerHeight / innerWidth);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'), M = Math.max(w, h), rnd = seeded(7);
+  const radial = (x, y, r, stops, sx = 1, sy = 1) => {
+    g.save(); g.translate(x * w, y * h); g.scale(sx, sy);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, r * M);
+    stops.forEach(([o, c]) => gr.addColorStop(o, c));
+    g.fillStyle = gr; g.fillRect(-w * 2, -h * 2, w * 4, h * 4); g.restore();
+  };
+  let grain = 7;
+  if (style === 'copper') {
+    g.fillStyle = '#f4f0ed'; g.fillRect(0, 0, w, h);
+    radial(0.86, 0.62, 0.75, [[0, 'rgba(226,128,88,0.95)'], [0.4, 'rgba(234,160,124,0.65)'], [0.75, 'rgba(242,206,188,0.22)'], [1, 'rgba(244,240,237,0)']], 1, 1.15);
+    // smoky diagonal edge where the copper meets the light field
+    for (let i = 0; i < 70; i++) {
+      const t = rnd(), x = 0.32 + t * 0.62 + (rnd() - 0.5) * 0.12, y = 1.02 - t * 0.9 + (rnd() - 0.5) * 0.14;
+      radial(x, y, 0.05 + rnd() * 0.12, [[0, `rgba(222,130,92,${0.10 + rnd() * 0.12})`], [1, 'rgba(222,130,92,0)']], 1 + rnd() * 1.5, 0.6 + rnd() * 0.5);
+    }
+    radial(0.12, 0.18, 0.55, [[0, 'rgba(246,243,240,0.95)'], [0.6, 'rgba(246,243,240,0.6)'], [1, 'rgba(246,243,240,0)']], 1.3, 1);
+    radial(1.02, 0.98, 0.5, [[0, 'rgba(62,18,12,0.95)'], [0.35, 'rgba(118,38,22,0.75)'], [0.7, 'rgba(176,72,40,0.3)'], [1, 'rgba(190,90,50,0)']], 1, 1.2);
+    radial(0.93, 0.15, 0.32, [[0, 'rgba(150,70,50,0.25)'], [1, 'rgba(150,70,50,0)']]);
+    // soft floor glow
+    const fl = g.createLinearGradient(0, h * 0.82, 0, h);
+    fl.addColorStop(0, 'rgba(255,240,232,0)'); fl.addColorStop(1, 'rgba(255,236,226,0.18)');
+    g.fillStyle = fl; g.fillRect(0, h * 0.82, w, h * 0.18);
+    grain = 9;
+  } else if (style === 'studio') {
+    g.fillStyle = '#d9d9db'; g.fillRect(0, 0, w, h);
+    radial(0.5, 0.42, 0.75, [[0, '#f7f7f8'], [0.55, '#ececee'], [1, 'rgba(217,217,219,0)']], 1.2, 1);
+    grain = 4;
+  } else if (style === 'silver') {
+    const lg = g.createLinearGradient(0, 0, w, h);
+    lg.addColorStop(0, '#dcdcdc'); lg.addColorStop(0.45, '#b4b4b4'); lg.addColorStop(0.75, '#9c9c9c'); lg.addColorStop(1, '#bdbdbd');
+    g.fillStyle = lg; g.fillRect(0, 0, w, h);
+    radial(0.85, 0.3, 0.45, [[0, 'rgba(120,120,120,0.35)'], [1, 'rgba(120,120,120,0)']], 1, 1.6);
+    radial(0.1, 0.1, 0.5, [[0, 'rgba(240,240,240,0.6)'], [1, 'rgba(240,240,240,0)']]);
+    grain = 10;
+  } else if (style === 'grad-slate' || style === 'grad-teal') {
+    const lg = gradHorizontal(gradName(style)) ? g.createLinearGradient(0, 0, w, 0) : g.createLinearGradient(0, 0, 0, h);   // first stop at the left / top
+    gradStops(gradName(style)).forEach(([o, c]) => lg.addColorStop(o, c));
+    g.fillStyle = lg; g.fillRect(0, 0, w, h);
+    grain = 2;                                                                     // just enough to stop banding
+  } else { // graphite
+    g.fillStyle = '#0c0d0f'; g.fillRect(0, 0, w, h);
+    radial(0.5, 0.45, 0.7, [[0, '#33363c'], [0.5, '#1d1f23'], [1, 'rgba(12,13,15,0)']], 1.3, 1);
+    grain = 5;
+  }
+  // film grain
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() - 0.5) * grain * 2;
+    d[i] += n; d[i + 1] += n; d[i + 2] += n;
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function syncGradUI() {
+  const name = gradName($('bgStyle').value);
+  $('gradRows').style.display = name ? '' : 'none';
+  $('gradRowsSlate').style.display = name === 'slate' ? '' : 'none';
+  $('gradRowsTeal').style.display = name === 'teal' ? '' : 'none';
+  Object.values(GRADS).flat().forEach(([id]) => { $(id + 'Val').textContent = $(id).value + '%'; });
+  $('copperRows').style.display = CYC_STYLES[$('bgStyle').value]?.copperMap ? '' : 'none';
+  COPPER_IDS.forEach((id) => { $(id + 'Val').textContent = $(id).value + '%'; });
+}
+let gradRepaint = 0;
+function onGradChange() {
+  syncGradUI();
+  if (CYC_STYLES[$('bgStyle').value]) { applyCyc(); return; }
+  if (gradRepaint || !gradName($('bgStyle').value)) return;
+  gradRepaint = requestAnimationFrame(() => {                    // the flat backdrop is a painted canvas: repaint at most once a frame
+    gradRepaint = 0;
+    const style = $('bgStyle').value;
+    if (CYC_STYLES[style] || !gradName(style)) return;
+    if (scene.background && scene.background.isTexture) scene.background.dispose();
+    scene.background = paintBackdrop(style);
+  });
+}
+function applyBackdrop() {
+  const style = $('bgStyle').value, cfg = CYC_STYLES[style];
+  syncGradUI();
+  if (scene.background && scene.background.isTexture) scene.background.dispose();
+  scene.background = style === 'solid' ? new THREE.Color($('bg').value) : cfg ? new THREE.Color(cfg.far) : paintBackdrop(style);
+  applyCyc();
+  if (pieceCount) applyLighting(false);   // floor shadow catcher / light pool give way to the real sweep
+}
+function faceSweepToCamera() {
+  const v = camera.position.clone().sub(modelCenter);
+  $('bgYaw').value = Math.round(THREE.MathUtils.radToDeg(Math.atan2(v.x, v.z)));
+  applyCyc(); markShadows();
+}
+$('bgStyle').onchange = (e) => { if (e.isTrusted && CYC_STYLES[$('bgStyle').value]) faceSweepToCamera(); applyBackdrop(); };
+$('bgYaw').oninput = () => { applyCyc(); markShadows(); };
+$('bgLight').oninput = applyCyc;
+Object.values(GRADS).flat().forEach(([id]) => { $(id).oninput = onGradChange; });
+const onCopperChange = () => { copperDirty = true; syncGradUI(); applyCyc(); };
+COPPER_IDS.forEach((id) => { $(id).oninput = onCopperChange; });
+$('cuReset').onclick = () => { COPPER_IDS.forEach((id) => { $(id).value = $(id).defaultValue; }); onCopperChange(); };
+$('gradDirSlate').onchange = onGradChange; $('gradDirTeal').onchange = onGradChange;
+$('bgCrease').oninput = () => { if (pieceCount) { buildCyc(); applyCyc(); markShadows(); } };
+$('bgFace').onclick = faceSweepToCamera;
+$('bg').oninput = () => { if ($('bgStyle').value === 'solid') applyBackdrop(); };
+let backdropTimer;
+addEventListener('resize', () => {
+  if ($('bgStyle').value === 'solid' || CYC_STYLES[$('bgStyle').value]) return;
+  clearTimeout(backdropTimer); backdropTimer = setTimeout(applyBackdrop, 150);
+});
+$('grid').onchange = (e) => (grid.visible = e.target.checked);
+$('axes').onchange = (e) => (axes.visible = e.target.checked);
+$('env').oninput = (e) => (scene.environmentIntensity = +e.target.value, material.envMapIntensity = glassMaterial.envMapIntensity = +e.target.value);
+const applyMatMode = () => { uniforms.uFileMat.value = MODEL.fileMaterials ? { file: 1, paint: 2, single: 0 }[$('matMode').value] : 0; };
+$('matMode').onchange = applyMatMode;
+applyMatMode();
+$('spin').onchange = (e) => (controls.autoRotate = e.target.checked);
+$('cam').onchange = (e) => switchCamera(e.target.value);
+$('frame').onclick = () => frame();
+
+const EXPLODE_MASKS = { all: [1, 1, 1], xz: [1, 0, 1], y: [0, 1, 0], x: [1, 0, 0], z: [0, 0, 1] };
+const bdLabels = () => { $('breakdownVal').textContent = Math.round(+$('breakdown').value * 100) + '%'; $('bdSideVal').textContent = Math.round(+$('bdSide').value * 100) + '%'; $('bdLiftVal').textContent = Math.round(+$('bdLift').value * 100) + '%'; $('bdRowVal').textContent = Math.round(+$('bdRow').value * 100) + '%'; $('bdRowFanVal').textContent = Math.round(+$('bdRowFan').value) + '°'; $('bdRowGapVal').textContent = Math.round(+$('bdRowGap').value) + '%'; $('bdRowWingsVal').textContent = Math.round(+$('bdRowWings').value) + '%'; $('bdRowCoreVal').textContent = Math.round(+$('bdRowCore').value) + '°'; };
+$('objRot').oninput = applyObjRot;
+$('objFlip').onclick = () => { $('objRot').value = wrap180(+$('objRot').value + 180); applyObjRot(); };
+for (let i = 0; i < 4; i++) $('door' + i).oninput = () => { updateDoors(); if (rig) fitShadowCamera(); markShadows(); };
+const setAllDoors = (deg) => { const n = bdMeta && bdMeta.hinges ? bdMeta.hinges.length : 0; for (let i = 0; i < n; i++) $('door' + i).value = deg; updateDoors(); fitShadowCamera(); markShadows(); };
+$('doorsOpen').onclick = () => setAllDoors(110);
+$('doorsClose').onclick = () => setAllDoors(0);
+$('breakdown').oninput = () => { uniforms.uBreakdown.value = +$('breakdown').value; bdLabels(); fitShadowCamera(); markShadows(); };
+$('bdLift').oninput = () => { uniforms.uBdLift.value = +$('bdLift').value; bdLabels(); fitShadowCamera(); markShadows(); };
+$('bdRow').oninput = () => { uniforms.uBdRow.value = +$('bdRow').value; bdLabels(); fitShadowCamera(); markShadows(); };
+$('bdRowWings').oninput = $('bdRowGap').oninput = $('bdRowFan').oninput = $('bdRowCore').oninput = () => { rowLayout(); bdLabels(); fitShadowCamera(); markShadows(); };
+$('bdSide').oninput = () => { uniforms.uBdSide.value = +$('bdSide').value; bdLabels(); fitShadowCamera(); markShadows(); };
+bdLabels();
+$('explode').oninput = (e) => { uniforms.uExplode.value = +e.target.value; fitShadowCamera(); markShadows(); if (rig && rig.glow && rig.glow.on) { const sz = modelBox.getSize(new THREE.Vector3()), em = uniforms.uExplodeMask.value; glowPool.scale.set(sz.x * (1 + e.target.value * em.x) * 1.5, sz.z * (1 + e.target.value * em.z) * 1.9, 1); } };
+$('explodeDir').onchange = (e) => { uniforms.uExplodeMask.value.set(...EXPLODE_MASKS[e.target.value]); fitShadowCamera(); markShadows(); };
+$('lightPreset').onchange = (e) => applyLighting(e.isTrusted); // presets set env/exposure only on a real user change
+['lightAngle', 'camFill', 'lightPower', 'exposure', 'shadowStrength', 'shadowSoft', 'shadowFade'].forEach((id) => ($(id).oninput = () => applyLighting(false)));
+$('shadows').onchange = () => applyLighting(false);
+const selLight = () => { const v = $('lightSel').value; return v[0] === 'x' ? (rig.extra || [])[+v.slice(1)] : rig[v]; };
+function rebuildLightOptions() {
+  const sel = $('lightSel'), cur = sel.value;
+  [...sel.querySelectorAll('option[value^="x"]')].forEach((o) => o.remove());
+  (rig.extra || []).forEach((L, i) => { const o = document.createElement('option'); o.value = 'x' + i; o.textContent = 'Extra ' + (i + 1); sel.appendChild(o); });
+  sel.value = [...sel.options].some((o) => o.value === cur) ? cur : 'key';
+}
+function renderLightChips() {
+  const box = $('lightChips'), sel = $('lightSel');
+  box.innerHTML = '';
+  for (const o of sel.options) {
+    const L = o.value[0] === 'x' ? (rig.extra || [])[+o.value.slice(1)] : rig[o.value];
+    if (!L) continue;
+    const b = document.createElement('button');
+    b.className = 'chip' + (o.value === sel.value ? ' active' : '') + (L.on ? '' : ' off');
+    b.title = (L.on ? '' : 'Off · ') + o.textContent;
+    b.innerHTML = `<span class="dot" style="background:${L.color}"></span>${o.textContent.replace(' (shadows)', '')}`;
+    b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); };
+    box.appendChild(b);
+  }
+}
+function syncLightEditor() {
+  if (!rig) return;
+  rebuildLightOptions();
+  const L = selLight();
+  $('lRemove').disabled = $('lightSel').value[0] !== 'x';
+  $('lAdd').disabled = (rig.extra || []).length >= 4;
+  renderLightChips();
+  $('lOn').checked = L.on; $('lInt').value = L.int; $('lAz').value = L.az; $('lEl').value = L.el; $('lColor').value = L.color;
+  $('lIntVal').textContent = (+L.int).toFixed(1); $('lAzVal').textContent = Math.round(L.az) + '°'; $('lElVal').textContent = Math.round(L.el) + '°';
+  if (!rig.glow) rig.glow = { on: false, int: 30, color: '#ff7a2a', h: 0.3, pool: 0.6 };
+  if (!rig.glowExtra) rig.glowExtra = [];
+  if (glowSel > rig.glowExtra.length) glowSel = 0;
+  const G = selGlow();
+  $('gOn').checked = G.on; $('gInt').value = G.int; $('gH').value = G.h; $('gColor').value = G.color;
+  $('gPool').value = rig.glow.pool ?? 0.6; $('gPool').disabled = glowSel !== 0;
+  $('gPoolVal').textContent = glowSel === 0 ? (+(rig.glow.pool ?? 0.6)).toFixed(2) : '(Glow 1)';
+  $('gIntVal').textContent = (+G.int).toFixed(0); $('gHVal').textContent = Math.round(G.h * 100) + '%';
+  $('gRemove').disabled = glowSel === 0; $('gAdd').disabled = rig.glowExtra.length >= 3;
+  const box = $('glowChips'); box.innerHTML = '';
+  [rig.glow, ...rig.glowExtra].forEach((g, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (i === glowSel ? ' active' : '') + (g.on ? '' : ' off');
+    b.innerHTML = `<span class="dot" style="background:${g.color}"></span>Glow ${i + 1}`;
+    b.onclick = () => { glowSel = i; syncLightEditor(); applyLighting(false); };
+    box.appendChild(b);
+  });
+}
+let glowSel = 0;
+const selGlow = () => (glowSel === 0 ? rig.glow : rig.glowExtra[glowSel - 1]);
+function editGlow() {
+  if (!rig) return;
+  const G = selGlow();
+  Object.assign(G, { on: $('gOn').checked, int: +$('gInt').value, h: +$('gH').value, color: $('gColor').value });
+  if (glowSel === 0) G.pool = +$('gPool').value;
+  if (document.activeElement && ['gInt', 'gH', 'gPool'].includes(document.activeElement.id)) { G.on = true; $('gOn').checked = true; }
+  syncLightEditor(); applyLighting(false);
+}
+$('gAdd').onclick = () => {
+  if (!rig) return;
+  rig.glowExtra = rig.glowExtra || [];
+  if (rig.glowExtra.length >= 3) return;
+  rig.glowExtra.push({ on: true, int: 25, color: (rig.glow && rig.glow.color) || '#ff7a2a', h: 0.8 });
+  glowSel = rig.glowExtra.length;
+  syncLightEditor(); applyLighting(false);
+};
+$('gRemove').onclick = () => {
+  if (!rig || glowSel === 0) return;
+  rig.glowExtra.splice(glowSel - 1, 1); glowSel = 0;
+  syncLightEditor(); applyLighting(false);
+};
+['gInt', 'gH', 'gColor', 'gPool'].forEach((id) => ($(id).oninput = editGlow));
+$('gOn').onchange = editGlow;
+function editLight() {
+  if (!rig) return;
+  const L = selLight();
+  L.on = $('lOn').checked; L.int = +$('lInt').value; L.az = +$('lAz').value; L.el = +$('lEl').value; L.color = $('lColor').value;
+  if (document.activeElement && ['lInt', 'lAz', 'lEl'].includes(document.activeElement.id) && !L.on && L.int > 0) { L.on = true; $('lOn').checked = true; }
+  syncLightEditor();
+  applyLighting(false);
+}
+$('lightSel').onchange = () => { syncLightEditor(); applyLighting(false); };
+$('lAdd').onclick = () => {
+  if (!rig) return;
+  rig.extra = rig.extra || [];
+  if (rig.extra.length >= 4) return;
+  // start opposite the key light -> points at the side that is currently dark
+  const az = ((rig.key.az + 180 + 540) % 360) - 180;
+  rig.extra.push({ on: true, int: 2.5, color: '#ffffff', az, el: 20 });
+  rebuildLightOptions();
+  $('lightSel').value = 'x' + (rig.extra.length - 1);
+  syncLightEditor(); applyLighting(false);
+};
+$('lRemove').onclick = () => {
+  const v = $('lightSel').value;
+  if (!rig || v[0] !== 'x') return;
+  rig.extra.splice(+v.slice(1), 1);
+  $('lightSel').value = 'key';
+  syncLightEditor(); applyLighting(false);
+};
+['lInt', 'lAz', 'lEl', 'lColor'].forEach((id) => ($(id).oninput = editLight));
+$('lOn').onchange = editLight;
+$('lightFollow').onchange = () => applyLighting(false);
+$('lightShow').onchange = () => applyLighting(false);
+{ const prev = $('lightPreset').onchange; $('lightPreset').onchange = (e) => {
+  prev(e);
+  const bd = LIGHT_PRESETS[$('lightPreset').value].backdrop;
+  if (e.isTrusted && bd) { $('bgStyle').value = bd; faceSweepToCamera(); applyBackdrop(); }
+  syncLightEditor();
+}; }
+
+// Section cutter: whole pieces are kept or removed (alpha channel) based on their original (unexploded) position.
+// Keeps the side where the axis value <= cut position (>= when flipped).
+function updateSection() {
+  const on = $('section').checked;
+  if (!pieceCount) return;
+  const k = { x: 0, y: 1, z: 2 }[$('secAxis').value], mode = $('secMode').value, flip = $('secFlip').checked;
+  const pos = THREE.MathUtils.lerp(modelBox.min.getComponent(k), modelBox.max.getComponent(k), +$('secPos').value);
+  const minSize = $('renderStyle').value === 'blueprint' ? +$('bpMinSize').value / 1000 : 0; // mm -> m
+  for (let i = 0; i < pieceCount; i++) {
+    let cut = false;
+    if (on) {
+      const lo = pieceBox[i * 6 + k], hi = pieceBox[i * 6 + 3 + k], c = (lo + hi) / 2;
+      const v = mode === 'center' ? c : mode === 'any' ? (flip ? lo : hi) : (flip ? hi : lo);
+      cut = flip ? v < pos : v > pos;
+    }
+    // Blueprint: drop small hardware (screws, nuts, washers) below the size threshold to reduce clutter
+    if (!cut && minSize > 0) {
+      const o = i * 6;
+      cut = Math.max(pieceBox[o + 3] - pieceBox[o], pieceBox[o + 4] - pieceBox[o + 1], pieceBox[o + 5] - pieceBox[o + 2]) < minSize;
+    }
+    pieceData[i * 4 + 3] = cut ? 255 : 0;
+  }
+  pieceTex.needsUpdate = true;
+  markShadows();
+}
+['section', 'secAxis', 'secFlip', 'secMode'].forEach((id) => ($(id).onchange = updateSection));
+$('secPos').oninput = updateSection;
+$('bpMinSize').oninput = () => { $('bpMinSizeVal').textContent = +$('bpMinSize').value ? $('bpMinSize').value + ' mm' : 'off'; updateSection(); };
+$('bpMinSizeVal').textContent = +$('bpMinSize').value ? $('bpMinSize').value + ' mm' : 'off';
+$('renderStyle').onchange = updateSection;
+document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+// ---------- PNG export: re-render at a higher pixel ratio, save, restore ----------
+async function exportPNG() {
+  const want = +$('pngScale').value, prev = renderer.getPixelRatio();
+  const s = Math.max(1, Math.min(want, Math.floor(renderer.capabilities.maxTextureSize / Math.max(innerWidth, innerHeight))));
+  const w = Math.round(innerWidth * s), h = Math.round(innerHeight * s);
+  $('pngMsg').textContent = `Rendering ${w} × ${h}…`;
+  await new Promise((r) => setTimeout(r, 30));
+  renderer.setPixelRatio(s);
+  renderFrame();
+  const blob = await new Promise((r) => renderer.domElement.toBlob(r, 'image/png'));
+  renderer.setPixelRatio(prev);
+  renderFrame();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `cabinet-${w}x${h}.png`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  $('pngMsg').textContent = `Saved ${w} × ${h} PNG (${(blob.size / 1e6).toFixed(1)} MB)` + (s < want ? ' — capped by your GPU' : '');
+}
+$('exportPng').onclick = () => exportPNG().catch((e) => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); $('pngMsg').textContent = 'Export failed: ' + e.message; });
+
+// ---------- Camera controls (orbit around the aim point) ----------
+const CAM_IDS = ['camFov', 'camAz', 'camEl', 'camDist', 'camTgtY', 'camPan'];
+function camLabels() {
+  $('camFovVal').textContent = (+$('camFov').value).toFixed(0) + '°';
+  $('camAzVal').textContent = Math.round(+$('camAz').value) + '°';
+  $('camElVal').textContent = Math.round(+$('camEl').value) + '°';
+  $('camDistVal').textContent = (+$('camDist').value).toFixed(2) + ' m';
+  $('camTgtYVal').textContent = (+$('camTgtY').value).toFixed(2) + ' m';
+  $('camPanVal').textContent = (+$('camPan').value).toFixed(2) + ' m';
+}
+// Pan is measured sideways (relative to the view) from the cabinet's centre to the aim point.
+function panRight() { const f = controls.target.clone().sub(camera.position); f.y = 0; return new THREE.Vector3().crossVectors(f, Y_AXIS).normalize(); }
+const currentPan = () => controls.target.clone().sub(modelCenter).dot(panRight());
+function applyPan() {
+  const move = panRight().multiplyScalar(+$('camPan').value - currentPan());
+  controls.target.add(move); camera.position.add(move);
+  controls.update();
+  if (tween) tween.cam = null;
+  camLabels();
+}
+function readCameraUI() {
+  if (document.activeElement && CAM_IDS.includes(document.activeElement.id)) return;   // don't fight the user's drag
+  const o = camera.position.clone().sub(controls.target), r = o.length() || 1;
+  $('camAz').value = THREE.MathUtils.radToDeg(Math.atan2(o.x, o.z));
+  $('camEl').value = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(o.y / r, -1, 1)));
+  $('camDist').value = r; $('camTgtY').value = controls.target.y; $('camFov').value = persp.fov; $('camPan').value = currentPan();
+  camLabels();
+}
+function applyCameraUI() {
+  const az = THREE.MathUtils.degToRad(+$('camAz').value), el = THREE.MathUtils.degToRad(+$('camEl').value), r = +$('camDist').value;
+  controls.target.y = +$('camTgtY').value;
+  camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(r).add(controls.target);
+  camera.lookAt(controls.target);
+  controls.update();
+  if (tween) tween.cam = null;
+  camLabels();
+}
+['camAz', 'camEl', 'camDist', 'camTgtY'].forEach((id) => ($(id).oninput = applyCameraUI));
+$('camPan').oninput = applyPan;
+$('camFov').oninput = () => { persp.fov = +$('camFov').value; persp.updateProjectionMatrix(); camLabels(); };
+controls.addEventListener('change', readCameraUI);
+
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'f' || e.key === 'F') frame();
+  if (e.key === 'h' || e.key === 'H') ['panel', 'help', 'stats'].forEach((id) => $(id).style.display = $(id).style.display === 'none' ? '' : 'none');
+});
+
+// drag & drop
+let dragDepth = 0;
+addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('drop').style.display = 'flex'; });
+addEventListener('dragleave', () => { if (--dragDepth <= 0) $('drop').style.display = 'none'; });
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => {
+  e.preventDefault(); dragDepth = 0; $('drop').style.display = 'none';
+  const f = e.dataTransfer.files[0];
+  if (f && f.name.toLowerCase().endsWith('.json')) readSettingsFile(f);
+  else if (f) loadFile(f);
+});
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  persp.aspect = aspect(); persp.updateProjectionMatrix();
+  updateOrtho();
+});
+
+// ---------- blueprint (line art) ----------
+// Pass 1: render view-space normal (rg) + piece id (ba) + depth into a target, honoring explode/cut/hidden.
+// Pass 2: full-screen shader draws ink wherever piece id, surface normal or depth changes between neighbours.
+const bpMaterial = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, flatShading: true });
+bpMaterial.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, uniforms);
+  shader.vertexShader = injectVertex(shader.vertexShader);
+  shader.fragmentShader = shader.fragmentShader
+    .replace(/^/, 'varying float vPieceId;\n') // normal material has no <common> include in its fragment
+    .replace(/}\s*$/, `  int bpId = int(vPieceId + 0.5) + 1;
+  gl_FragColor = vec4(normal.xy * 0.5 + 0.5, float(bpId & 255) / 255.0, float((bpId >> 8) & 255) / 255.0);
+}`);
+};
+
+let bpTarget = null, bpSS = 2;
+function ensureBpTarget() {
+  const pr = renderer.getPixelRatio();
+  const maxTex = renderer.capabilities.maxTextureSize;
+  bpSS = Math.max(1, Math.min(+$('bpQuality').value, Math.floor(maxTex / (Math.max(innerWidth, innerHeight) * pr))));
+  const w = Math.round(innerWidth * pr * bpSS), h = Math.round(innerHeight * pr * bpSS);
+  if (bpTarget && bpTarget.width === w && bpTarget.height === h) return;
+  if (bpTarget) { bpTarget.depthTexture.dispose(); bpTarget.dispose(); }
+  bpTarget = new THREE.WebGLRenderTarget(w, h, {
+    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+    depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType),
+  });
+}
+
+const srgb = (hex) => { const n = parseInt(hex.slice(1), 16); return new THREE.Vector3((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
+const bpQuadMat = new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false,
+  uniforms: {
+    tNI: { value: null }, tDepth: { value: null }, texel: { value: new THREE.Vector2() },
+    lineW: { value: 1 }, ss: { value: 2 }, ppx: { value: 1 }, creaseCos: { value: 0.87 }, depthTol: { value: 0.03 },
+    camNear: { value: 0.1 }, camFar: { value: 100 }, isOrtho: { value: 0 },
+    paper: { value: new THREE.Vector3() }, ink: { value: new THREE.Vector3() }, gridInk: { value: new THREE.Vector3() },
+    gridOn: { value: 1 }, tint: { value: 0 }, copper: { value: new THREE.Vector3() }, silver: { value: new THREE.Vector3() },
+    uPieceTex: uniforms.uPieceTex,
+  },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    #include <packing>
+    uniform sampler2D tNI, tDepth, uPieceTex;
+    uniform vec2 texel;
+    uniform float lineW, ss, ppx, creaseCos, depthTol, camNear, camFar, isOrtho, gridOn, tint;
+    uniform vec3 paper, ink, gridInk, copper, silver;
+    float viewDepth(vec2 uv) {
+      float d = texture2D(tDepth, uv).x;
+      return isOrtho > 0.5 ? -orthographicDepthToViewZ(d, camNear, camFar) : -perspectiveDepthToViewZ(d, camNear, camFar);
+    }
+    float pid(vec4 s) { return floor(s.b * 255.0 + 0.5) + floor(s.a * 255.0 + 0.5) * 256.0; }
+    vec3 nrm(vec4 s) { vec2 xy = s.xy * 2.0 - 1.0; return vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))); }
+    // Depth break along one axis: second difference of depth (zero on any flat or evenly sloped surface,
+    // so grazing angles don't create false lines). Only uses neighbours on the same piece.
+    bool depthBreak(vec2 uv, float idA, float d, vec2 o) {
+      vec4 m = texture2D(tNI, uv - o);
+      if (abs(pid(m) - idA) > 0.5) return false;
+      float lap = abs(viewDepth(uv + o) + viewDepth(uv - o) - 2.0 * d);
+      return lap > depthTol * d;
+    }
+    float edgeAt(vec2 uv, vec2 o) {
+      vec4 a = texture2D(tNI, uv), bx = texture2D(tNI, uv + vec2(o.x, 0.0)), by = texture2D(tNI, uv + vec2(0.0, o.y));
+      float idA = pid(a);
+      if (abs(idA - pid(bx)) > 0.5 || abs(idA - pid(by)) > 0.5) return 1.0;   // silhouette / piece boundary
+      if (idA < 0.5) return 0.0;                                               // background
+      vec3 n = nrm(a);
+      if (dot(n, nrm(bx)) < creaseCos || dot(n, nrm(by)) < creaseCos) return 1.0; // crease
+      float d = viewDepth(uv);
+      if (depthBreak(uv, idA, d, vec2(o.x, 0.0)) || depthBreak(uv, idA, d, vec2(0.0, o.y))) return 1.0;
+      return 0.0;
+    }
+    void main() {
+      // Supersampled: average ss×ss edge tests from the high-res buffer -> anti-aliased lines
+      vec2 base = (gl_FragCoord.xy - 0.5) * ss;
+      vec2 o = texel * lineW;
+      float cov = 0.0;
+      for (int j = 0; j < 4; j++) {
+        if (float(j) >= ss) break;
+        for (int i = 0; i < 4; i++) {
+          if (float(i) >= ss) break;
+          cov += edgeAt((base + vec2(float(i), float(j)) + 0.5) * texel, o);
+        }
+      }
+      cov /= ss * ss;
+      float idC = pid(texture2D(tNI, (base + ss * 0.5) * texel));
+      vec3 col = paper;
+      if (idC > 0.5 && tint > 0.5) {
+        int p = int(idC) - 1;
+        float m = floor(texelFetch(uPieceTex, ivec2(p % ${PIECE_TEX_W}, p / ${PIECE_TEX_W}), 0).r * 255.0 + 0.5);
+        if (m == 1.0) col = mix(paper, copper, 0.55);
+        if (m == 2.0) col = mix(paper, silver, 0.55);
+      }
+      if (idC < 0.5 && gridOn > 0.5) {                  // dotted paper with + marks, behind the drawing
+        vec2 px = gl_FragCoord.xy / ppx;
+        vec2 g = abs(mod(px + 9.0, 18.0) - 9.0);
+        vec2 G = abs(mod(px + 54.0, 108.0) - 54.0);
+        if (g.x < 0.7 && g.y < 0.7) col = mix(col, gridInk, 0.55);
+        if ((G.x < 0.55 && G.y < 5.0) || (G.y < 0.55 && G.x < 5.0)) col = gridInk;
+      }
+      gl_FragColor = vec4(mix(col, ink, cov), 1.0);
+    }`,
+});
+const quadScene = new THREE.Scene();
+quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bpQuadMat));
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function renderFrame() {
+  if ($('renderStyle').value !== 'blueprint') { renderer.render(scene, camera); return; }
+  ensureBpTarget();
+  const helpers = [grid, axes, floor, lightPool, cyc, gizmos, glowPool].map((o) => [o, o.visible]);
+  helpers.forEach(([o]) => (o.visible = false));
+  const bg = scene.background;
+  scene.background = null;
+  scene.overrideMaterial = bpMaterial;
+  renderer.setRenderTarget(bpTarget);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  scene.overrideMaterial = null;
+  scene.background = bg;
+  helpers.forEach(([o, v]) => (o.visible = v));
+
+  const u = bpQuadMat.uniforms, paper = srgb($('bpPaper').value);
+  u.tNI.value = bpTarget.texture; u.tDepth.value = bpTarget.depthTexture;
+  u.texel.value.set(1 / bpTarget.width, 1 / bpTarget.height);
+  u.ppx.value = renderer.getPixelRatio();
+  u.ss.value = bpSS;
+  u.lineW.value = Math.max(1, Math.round(+$('bpWeight').value * renderer.getPixelRatio() * bpSS));
+  u.creaseCos.value = Math.cos(THREE.MathUtils.degToRad(+$('bpCrease').value));
+  u.depthTol.value = +$('bpDepth').value;
+  u.camNear.value = camera.near; u.camFar.value = camera.far; u.isOrtho.value = camera.isOrthographicCamera ? 1 : 0;
+  u.paper.value.copy(paper); u.ink.value.copy(srgb($('bpInk').value));
+  u.gridInk.value.copy(paper).lerp(srgb($('bpInk').value), 0.3);
+  u.gridOn.value = $('bpGrid').checked ? 1 : 0; u.tint.value = $('bpTint').checked ? 1 : 0;
+  u.copper.value.copy(srgb($('copperColor').value)); u.silver.value.copy(srgb($('silverColor').value));
+  renderer.render(quadScene, quadCam);
+}
+
+// ---------- SVG export (true vector line art) ----------
+// 1) Per mesh (cached): feature-edge candidates = open edges + edges whose faces fold > 1°, with face normals.
+// 2) Per export: keep creases (fold > Crease angle), open edges and silhouettes for the current camera,
+//    apply explode / cut / hidden, then test visibility against a depth snapshot and emit visible runs as paths.
+const NONE = 0xFFFFFFFF;
+function buildEdges(mesh) {
+  if (mesh.userData.edges) return mesh.userData.edges;
+  const g = mesh.geometry, pos = g.attributes.position.array;
+  let idx = g.index.array;
+  const nv = pos.length / 3, nt = idx.length / 3;
+  if (MODEL.fileMaterials) {
+    const pc = g.attributes._piece.array, seen = new Map(), canon = new Uint32Array(nv);
+    for (let v = 0; v < nv; v++) {
+      const k = pc[v] + ':' + Math.round(pos[3 * v] * 1e4) + ',' + Math.round(pos[3 * v + 1] * 1e4) + ',' + Math.round(pos[3 * v + 2] * 1e4);
+      let c = seen.get(k);
+      if (c === undefined) { c = v; seen.set(k, v); }
+      canon[v] = c;
+    }
+    idx = idx.map((v) => canon[v]);
+  }
+  const fn = new Float32Array(nt * 3);
+  for (let t = 0; t < nt; t++) {
+    const a = idx[3 * t] * 3, b = idx[3 * t + 1] * 3, c = idx[3 * t + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    fn[3 * t] = nx / l; fn[3 * t + 1] = ny / l; fn[3 * t + 2] = nz / l;
+  }
+  // unique edges: bucket half-edges by lower vertex (CSR), pair within bucket
+  const off = new Uint32Array(nv + 1);
+  for (let i = 0; i < nt * 3; i++) { const a = idx[i], b = idx[i % 3 === 2 ? i - 2 : i + 1]; off[(a < b ? a : b) + 1]++; }
+  for (let v = 0; v < nv; v++) off[v + 1] += off[v];
+  let fill = off.slice(0, nv);
+  const hiA = new Uint32Array(nt * 3), fA = new Uint32Array(nt * 3);
+  for (let i = 0; i < nt * 3; i++) {
+    const a = idx[i], b = idx[i % 3 === 2 ? i - 2 : i + 1], lo = a < b ? a : b, k = fill[lo]++;
+    hiA[k] = a < b ? b : a; fA[k] = (i / 3) | 0;
+  }
+  const cosKeep = Math.cos(THREE.MathUtils.degToRad(1));
+  const v1 = [], v2 = [], f1 = [], f2 = [];
+  for (let lo = 0; lo < nv; lo++) {
+    for (let i = off[lo]; i < off[lo + 1]; i++) {
+      const hi = hiA[i];
+      if (hi === NONE) continue;
+      let mate = NONE;
+      for (let j = i + 1; j < off[lo + 1]; j++) if (hiA[j] === hi) { mate = fA[j]; hiA[j] = NONE; break; }
+      const fa = fA[i];
+      if (mate !== NONE) {
+        const d = fn[3 * fa] * fn[3 * mate] + fn[3 * fa + 1] * fn[3 * mate + 1] + fn[3 * fa + 2] * fn[3 * mate + 2];
+        if (d > cosKeep) continue;
+      }
+      v1.push(lo); v2.push(hi); f1.push(fa); f2.push(mate);
+    }
+  }
+  return (mesh.userData.edges = { v1: Uint32Array.from(v1), v2: Uint32Array.from(v2), f1: Uint32Array.from(f1), f2: Uint32Array.from(f2), fn });
+}
+
+const nextFrame = () => new Promise((r) => setTimeout(r, 0));
+async function exportSVG() {
+  const msg = (t) => ($('svgMsg').textContent = t);
+  if (!pieceCount) return;
+  const SCALE = 2, Wc = innerWidth, Hc = innerHeight, W = Wc * SCALE, H = Hc * SCALE;
+  msg('Rendering depth…'); await nextFrame();
+
+  // depth snapshot (same explode / cut / hidden as the screen) -> linear distance, then 3×3 max
+  const rt = new THREE.WebGLRenderTarget(W, H, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const helpers = [grid, axes, floor, lightPool, cyc, gizmos, glowPool].map((o) => [o, o.visible]);
+  helpers.forEach(([o]) => (o.visible = false));
+  const bg = scene.background;
+  scene.background = null; scene.overrideMaterial = depthMaterial;
+  renderer.setRenderTarget(rt); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, camera);
+  const px = new Uint8Array(W * H * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+  renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg;
+  helpers.forEach(([o, v]) => (o.visible = v));
+  rt.dispose();
+
+  const near = camera.near, far = camera.far, ortho = !!camera.isOrthographicCamera;
+  const lin = new Float32Array(W * H), k255 = 255 / 256;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = ((H - 1 - y) * W + x) * 4;                      // flip to top-left origin
+    const d = (px[i] / 255 * k255) / 16777216 + (px[i + 1] / 255 * k255) / 65536 + (px[i + 2] / 255 * k255) / 256 + (px[i + 3] / 255 * k255);
+    lin[y * W + x] = d >= 0.9999 ? Infinity : ortho ? -(d * (near - far) - near) : -((near * far) / ((far - near) * d - far));
+  }
+  const tmp = new Float32Array(W * H), maxD = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const r = y * W; let m = lin[r + x];
+    if (x > 0 && lin[r + x - 1] > m) m = lin[r + x - 1];
+    if (x < W - 1 && lin[r + x + 1] > m) m = lin[r + x + 1];
+    tmp[r + x] = m;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let m = tmp[y * W + x];
+    if (y > 0 && tmp[(y - 1) * W + x] > m) m = tmp[(y - 1) * W + x];
+    if (y < H - 1 && tmp[(y + 1) * W + x] > m) m = tmp[(y + 1) * W + x];
+    maxD[y * W + x] = m;
+  }
+
+  // ---- visibility tracing -> runs (x0,y0,x1,y1 in export px) ----
+  const runs = [];
+  const vis = new Uint8Array(16384), mtmp = new Uint8Array(16384);
+  // majority vote over a 5-sample window (~2.5px): kills isolated drop-outs and specks along a line
+  const majority = (arr, ns) => {
+    if (ns < 5) return;
+    for (let k = 0; k < ns; k++) {
+      let c = 0, m = 0;
+      for (let j = k - 2; j <= k + 2; j++) if (j >= 0 && j < ns) { c += arr[j]; m++; }
+      mtmp[k] = c * 2 > m ? 1 : 0;
+    }
+    arr.set(mtmp.subarray(0, ns));
+  };
+  const trace = (ax, ay, ad, bx, by, bd) => {
+    // clip to the image (with margin) so off-screen endpoints don't create huge sample counts
+    let t0 = 0, t1 = 1;
+    const dx = bx - ax, dy = by - ay;
+    const clip = (p, q) => { if (p === 0) return q >= 0; const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } return true; };
+    if (!clip(-dx, ax + 2) || !clip(dx, W + 2 - ax) || !clip(-dy, ay + 2) || !clip(dy, H + 2 - ay)) return;
+    const len = Math.hypot(dx, dy) * (t1 - t0), ns = Math.min(16383, Math.max(2, Math.ceil(len) + 1));
+    for (let k = 0; k < ns; k++) {
+      const t = t0 + (t1 - t0) * k / (ns - 1), x = ax + dx * t, y = ay + dy * t;
+      const dist = ortho ? ad + (bd - ad) * t : 1 / (1 / ad + (1 / bd - 1 / ad) * t);
+      const ix = x | 0, iy = y | 0;
+      vis[k] = ix >= 0 && iy >= 0 && ix < W && iy < H && maxD[iy * W + ix] >= dist - (0.002 * dist + 0.004) ? 1 : 0;
+    }
+    majority(vis, ns);                                                                   // remove flicker
+    let s = -1;
+    for (let k = 0; k <= ns; k++) {
+      const v = k < ns && vis[k];
+      if (v && s < 0) s = k;
+      if (!v && s >= 0) {
+        const e = k - 1;
+        if (e - s >= 2 || (s === 0 && e === ns - 1)) {                                      // drop specks < ~1px
+          const ta = t0 + (t1 - t0) * s / (ns - 1), tb = t0 + (t1 - t0) * e / (ns - 1);
+          runs.push(ax + dx * ta, ay + dy * ta, ax + dx * tb, ay + dy * tb);
+        }
+        s = -1;
+      }
+    }
+  };
+
+  const meshes = [];
+  root.traverseVisible((o) => { if (o.isMesh && o.geometry.attributes._piece) meshes.push(o); });
+  const skip = new Uint8Array(pieceCount);
+  for (let i = 0; i < pieceCount; i++) skip[i] = pieceData[i * 4 + 1] || pieceData[i * 4 + 3] ? 1 : 0;  // hidden / cut / small
+  const creaseCos = Math.cos(THREE.MathUtils.degToRad(+$('bpCrease').value));
+  const ex = uniforms.uExplode.value, em = uniforms.uExplodeMask.value;
+  const Pe = camera.projectionMatrix.elements, tm = new THREE.Matrix4(), inv = new THREE.Matrix4();
+  const camW = new THREE.Vector3(), dirW = new THREE.Vector3();
+  camera.getWorldPosition(camW); camera.getWorldDirection(dirW);
+
+  for (const mesh of meshes) {
+    msg(`Finding edges in ${mesh.name}…`); await nextFrame();
+    const E = buildEdges(mesh);
+    msg(`Tracing visible lines in ${mesh.name}…`); await nextFrame();
+    const g = mesh.geometry, pos = g.attributes.position.array, exA = g.attributes._explode.array, pcA = g.attributes._piece.array, idx = g.index.array;
+    const MV = tm.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld).elements.slice();
+    inv.copy(mesh.matrixWorld).invert();
+    const camO = camW.clone().applyMatrix4(inv), dirO = dirW.clone().transformDirection(inv);
+    const fn = E.fn;
+    const P = new Float64Array(4);
+    // object-space point -> P = [screenX, screenY, distance, clipW]
+    const proj = (x, y, z) => {
+      const vx = MV[0] * x + MV[4] * y + MV[8] * z + MV[12], vy = MV[1] * x + MV[5] * y + MV[9] * z + MV[13], vz = MV[2] * x + MV[6] * y + MV[10] * z + MV[14];
+      const cx = Pe[0] * vx + Pe[4] * vy + Pe[8] * vz + Pe[12], cy = Pe[1] * vx + Pe[5] * vy + Pe[9] * vz + Pe[13], cw = Pe[3] * vx + Pe[7] * vy + Pe[11] * vz + Pe[15];
+      P[0] = (cx / cw * 0.5 + 0.5) * W; P[1] = (1 - (cy / cw * 0.5 + 0.5)) * H; P[2] = -vz; P[3] = cw;
+    };
+    const bdZ = uniforms.uBreakdown.value, bdX = uniforms.uBdSide.value, bdY = uniforms.uBdLift.value, bdR = uniforms.uBdRow.value;
+    const dArr = uniforms.uDoorA.value, dHin = uniforms.uDoorH.value;
+    const turn = (v, k) => {                                                     // door hinge, then line-up turn, of one vertex (k: 0 = x, 1 = z)
+      const pid = pcA[v], dn = Math.round(pieceOff[pid * 4 + 3]) & 15;
+      let x = pos[3 * v], z = pos[3 * v + 2];
+      if (dn && dArr[dn - 1]) {
+        const a = dArr[dn - 1], c = Math.cos(a), si = Math.sin(a), qx = x - dHin[dn - 1].x, qz = z - dHin[dn - 1].y;
+        x = dHin[dn - 1].x + qx * c + qz * si; z = dHin[dn - 1].y - qx * si + qz * c;
+      }
+      if (bdR > 0) {
+        const px = pieceRowP[pid * 4], pz = pieceRowP[pid * 4 + 1], a = pieceRowP[pid * 4 + 2] * bdR, c = Math.cos(a), si = Math.sin(a), qx = x - px, qz = z - pz;
+        x = px + qx * c + qz * si; z = pz - qx * si + qz * c;
+      }
+      return k ? z : x;
+    };
+    const ox = (v) => turn(v, 0) + exA[3 * v] * em.x * ex + pieceOff[pcA[v] * 4] * bdX + pieceRow[pcA[v] * 4] * bdR, oy = (v) => pos[3 * v + 1] + exA[3 * v + 1] * em.y * ex + pieceOff[pcA[v] * 4 + 1] * bdY + pieceRow[pcA[v] * 4 + 1] * bdR, oz = (v) => turn(v, 1) + exA[3 * v + 2] * em.z * ex + pieceOff[pcA[v] * 4 + 2] * bdZ + pieceRow[pcA[v] * 4 + 2] * bdR;
+    const seg = (x0, y0, z0, x1, y1, z1) => {
+      proj(x0, y0, z0); if (P[3] <= 1e-6) return; const ax = P[0], ay = P[1], ad = P[2];
+      proj(x1, y1, z1); if (P[3] <= 1e-6) return;
+      trace(ax, ay, ad, P[0], P[1], P[2]);
+    };
+
+    // creases, open edges and silhouettes (faces on either side point opposite ways relative to the eye)
+    for (let e = 0, n = E.v1.length; e < n; e++) {
+      const a = E.v1[e], b = E.v2[e];
+      if (skip[pcA[a]]) continue;
+      const fa = E.f1[e], fb = E.f2[e];
+      let draw = fb === NONE;
+      if (!draw) {
+        const d = fn[3 * fa] * fn[3 * fb] + fn[3 * fa + 1] * fn[3 * fb + 1] + fn[3 * fa + 2] * fn[3 * fb + 2];
+        if (d < creaseCos) draw = true;
+        else {
+          const mx = (ox(a) + ox(b)) / 2, my = (oy(a) + oy(b)) / 2, mz = (oz(a) + oz(b)) / 2;
+          let vx = ortho ? -dirO.x : camO.x - mx, vz = ortho ? -dirO.z : camO.z - mz;
+          const vy = ortho ? -dirO.y : camO.y - my, edn = Math.round(pieceOff[pcA[a] * 4 + 3]) & 15;
+          if (edn && dArr[edn - 1]) { const c = Math.cos(dArr[edn - 1]), si = Math.sin(dArr[edn - 1]), t = vx * c - vz * si; vz = vx * si + vz * c; vx = t; }   // face normals are in the closed-door frame
+          draw = (fn[3 * fa] * vx + fn[3 * fa + 1] * vy + fn[3 * fa + 2] * vz) * (fn[3 * fb] * vx + fn[3 * fb + 1] * vy + fn[3 * fb + 2] * vz) < 0;
+        }
+      }
+      if (draw) seg(ox(a), oy(a), oz(a), ox(b), oy(b), oz(b));
+    }
+
+  }
+
+  // ---- de-duplicate overlapping parallel strokes (longest first) ----
+  msg('Cleaning up overlapping lines…'); await nextFrame();
+  const nRuns = runs.length / 4, lens = new Float32Array(nRuns);
+  for (let r = 0; r < nRuns; r++) lens[r] = Math.hypot(runs[4 * r + 2] - runs[4 * r], runs[4 * r + 3] - runs[4 * r + 1]);
+  const order = Array.from({ length: nRuns }, (_, i) => i).sort((p, q) => lens[q] - lens[p]);
+  const occ = new Uint8Array(W * H), dup = new Uint8Array(16384), keep = new Uint8Array(16384);
+  const segs = []; // final visible strokes, CSS px: x0,y0,x1,y1
+  for (const r of order) {
+    const x0 = runs[4 * r], y0 = runs[4 * r + 1], x1 = runs[4 * r + 2], y1 = runs[4 * r + 3];
+    const dx = x1 - x0, dy = y1 - y0, ns = Math.min(16383, Math.max(2, Math.ceil(lens[r]) + 1));
+    const bucket = Math.floor(((Math.atan2(dy, dx) + Math.PI) % Math.PI) / Math.PI * 32) % 32;
+    for (let k = 0; k < ns; k++) {
+      const x = (x0 + dx * k / (ns - 1)) | 0, y = (y0 + dy * k / (ns - 1)) | 0;
+      let d = 0;
+      for (let j = -1; j <= 1 && !d; j++) for (let i = -1; i <= 1; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const o = occ[yy * W + xx];
+        if (o) { const bd = Math.abs(o - 1 - bucket); if (Math.min(bd, 32 - bd) <= 2) { d = 1; break; } }
+      }
+      dup[k] = d;
+    }
+    majority(dup, ns);
+    // only drop real overlaps (3+ samples); short touches at joints and corners stay
+    for (let k = 0; k < ns;) {
+      if (!dup[k]) { keep[k] = 1; k++; continue; }
+      let e = k; while (e < ns && dup[e]) e++;
+      const real = e - k >= 3;
+      for (let m = k; m < e; m++) keep[m] = real ? 0 : 1;
+      if (real) { keep[k] = 1; keep[e - 1] = 1; }   // overlap slightly into the removed stretch -> no gaps at joints
+      k = e;
+    }
+    let s = -1;
+    for (let k = 0; k <= ns; k++) {
+      const v = k < ns && keep[k];
+      if (v && s < 0) s = k;
+      if (!v && s >= 0) {
+        const e = k - 1;
+        if (e - s >= 2 || (s === 0 && e === ns - 1)) {
+          const ta = s / (ns - 1), tb = e / (ns - 1);
+          segs.push((x0 + dx * ta) / SCALE, (y0 + dy * ta) / SCALE, (x0 + dx * tb) / SCALE, (y0 + dy * tb) / SCALE);
+          for (let m = s; m <= e; m++) {
+            const x = (x0 + dx * m / (ns - 1)) | 0, y = (y0 + dy * m / (ns - 1)) | 0;
+            if (x >= 0 && y >= 0 && x < W && y < H && !occ[y * W + x]) occ[y * W + x] = bucket + 1;
+          }
+        }
+        s = -1;
+      }
+    }
+  }
+
+  msg('Writing SVG…'); await nextFrame();
+  // ---- chain strokes that share endpoints into polylines (far fewer anchor points) ----
+  const nSeg = segs.length / 4, used = new Uint8Array(nSeg), ends = new Map();
+  const key = (x, y) => Math.round(x * 50) + ',' + Math.round(y * 50);            // 0.02px snap
+  for (let i = 0; i < nSeg; i++) for (let e = 0; e < 2; e++) {
+    const k = key(segs[4 * i + 2 * e], segs[4 * i + 2 * e + 1]);
+    const l = ends.get(k); if (l) l.push(i * 2 + e); else ends.set(k, [i * 2 + e]);
+  }
+  const takeFrom = (x, y) => {                                                      // unused segment touching (x,y)
+    const l = ends.get(key(x, y)); if (!l) return -1;
+    for (const ref of l) if (!used[ref >> 1]) return ref;
+    return -1;
+  };
+  const lines = [];
+  for (let i = 0; i < nSeg; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    const pts = [segs[4 * i], segs[4 * i + 1], segs[4 * i + 2], segs[4 * i + 3]];
+    for (let dir = 0; dir < 2; dir++) {                                             // grow forward, then backward
+      for (;;) {
+        const n = pts.length, x = dir ? pts[0] : pts[n - 2], y = dir ? pts[1] : pts[n - 1];
+        const ref = takeFrom(x, y); if (ref < 0) break;
+        const j = ref >> 1, o = (ref & 1) ? 0 : 2;                                  // far end of segment j
+        used[j] = 1;
+        if (dir) pts.unshift(segs[4 * j + o], segs[4 * j + o + 1]); else pts.push(segs[4 * j + o], segs[4 * j + o + 1]);
+      }
+    }
+    // drop interior points that are collinear (within 0.03px)
+    const simp = [pts[0], pts[1]];
+    for (let k = 2; k < pts.length - 2; k += 2) {
+      const ax = simp[simp.length - 2], ay = simp[simp.length - 1], bx = pts[k], by = pts[k + 1], cx = pts[k + 2], cy = pts[k + 3];
+      const cross = Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)), len = Math.hypot(cx - ax, cy - ay) || 1;
+      if (cross / len > 0.03) simp.push(bx, by);
+    }
+    simp.push(pts[pts.length - 2], pts[pts.length - 1]);
+    lines.push(simp);
+  }
+  // ---- write as many modest compound paths (Illustrator caps a path at ~32k anchors) ----
+  const r2 = (v) => (Math.round(v * 100) / 100).toString();
+  const pathsOut = [];
+  let buf = [], count = 0, anchors = 0;
+  for (const L of lines) {
+    let d = `M${r2(L[0])} ${r2(L[1])}`;
+    for (let k = 2; k < L.length; k += 2) d += `L${r2(L[k])} ${r2(L[k + 1])}`;
+    buf.push(d); count += L.length / 2; anchors += L.length / 2;
+    if (count >= 3000) { pathsOut.push(`    <path d="${buf.join('')}"/>`); buf = []; count = 0; }
+  }
+  if (buf.length) pathsOut.push(`    <path d="${buf.join('')}"/>`);
+
+  // ---- grid as plain shapes, only where the paper is empty (no pattern / mask / embedded image) ----
+  const empty = (cx, cy, r) => {                                                    // CSS px centre, radius in CSS px
+    const x0 = Math.max(0, Math.floor((cx - r) * SCALE)), x1 = Math.min(W - 1, Math.ceil((cx + r) * SCALE));
+    const y0 = Math.max(0, Math.floor((cy - r) * SCALE)), y1 = Math.min(H - 1, Math.ceil((cy + r) * SCALE));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (lin[y * W + x] !== Infinity) return false;
+    return true;
+  };
+  const paperV = srgb($('bpPaper').value), inkV = srgb($('bpInk').value);
+  const hex = (v) => '#' + [v.x, v.y, v.z].map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
+  const gridCol = hex(paperV.clone().lerp(inkV, 0.3)), dotCol = hex(paperV.clone().lerp(paperV.clone().lerp(inkV, 0.3), 0.55));
+  let gridSvg = '';
+  if ($('bpGrid').checked) {
+    const dots = [], crosses = [];
+    for (let y = 0; y <= Hc; y += 18) for (let x = 0; x <= Wc; x += 18) {
+      const isCross = x % 108 === 0 && y % 108 === 0;
+      if (isCross) { if (empty(x, y, 6)) crosses.push(`M${x - 5} ${y}h10M${x} ${y - 5}v10`); }
+      else if (empty(x, y, 2)) dots.push(`M${x - 0.7} ${y - 0.7}h1.4v1.4h-1.4z`);
+    }
+    gridSvg = `
+  <g id="grid">
+    <path fill="${dotCol}" d="${dots.join('')}"/>
+    <path fill="none" stroke="${gridCol}" stroke-width="1.1" d="${crosses.join('')}"/>
+  </g>`;
+  }
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="${Wc}px" height="${Hc}px" viewBox="0 0 ${Wc} ${Hc}">
+  <g id="paper"><rect x="0" y="0" width="${Wc}" height="${Hc}" fill="${$('bpPaper').value}"/></g>${gridSvg}
+  <g id="linework" fill="none" stroke="${$('bpInk').value}" stroke-width="${+$('bpWeight').value}" stroke-linecap="round" stroke-linejoin="round">
+${pathsOut.join('\n')}
+  </g>
+</svg>`;
+  const blob = new Blob([svg], { type: 'image/svg+xml' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'blueprint.svg'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  msg(`Exported ${lines.length.toLocaleString()} lines · ${anchors.toLocaleString()} points · ${pathsOut.length} paths · ${(blob.size / 1e6).toFixed(1)} MB`);
+  if (window.__svgHook) window.__svgHook(svg);
+}
+$('exportSvg').onclick = () => exportSVG().catch((err) => { console.error(err); $('svgMsg').textContent = 'Export failed: ' + err.message; });
+
+// ---------- loop ----------
+let frames = 0, last = performance.now(), fps = 0;
+// Tight clipping planes around the (possibly exploded) model -> much better depth precision, no z-fighting flicker
+function updateClipPlanes() {
+  const d = camera.position.distanceTo(modelCenter);
+  const extent = modelRadius * (1.2 + uniforms.uExplode.value * 1.6) + bdMaxX * uniforms.uBdSide.value + bdMaxY * uniforms.uBdLift.value + bdMaxZ * uniforms.uBreakdown.value + doorSwing + (bdRowX + bdRowY + bdRowZ) * uniforms.uBdRow.value;
+  const near = cyc.visible ? d * 0.01 : Math.max(d * 0.01, d - extent), far = d + (cyc.visible ? modelRadius * 16 : extent);  // sweep floor runs up to the camera
+  if (camera.isPerspectiveCamera && (Math.abs(camera.near - near) > near * 0.02 || Math.abs(camera.far - far) > far * 0.02)) {
+    camera.near = near; camera.far = far; camera.updateProjectionMatrix();
+  }
+}
+let camUiTick = 0;
+renderer.setAnimationLoop(() => {
+  if ((camUiTick++ & 7) === 0) readCameraUI();
+  stepTween(performance.now());
+  stepSectionTween(performance.now());
+  controls.update();
+  updateClipPlanes();
+  if ($('lightFollow').checked && pieceCount && Math.abs(camAzimuth() - lastFollowAz) > 0.5) applyLighting(false);
+  if (headLight.intensity > 0) {
+    headLight.position.copy(camera.position).addScaledVector(camera.up, modelRadius * 0.6);
+    headLight.target.position.copy(controls.target);
+  }
+  renderFrame();
+  frames++;
+  const now = performance.now();
+  if (now - last > 500) { fps = Math.round(frames * 1000 / (now - last)); frames = 0; last = now; $('stats').innerHTML = `${fps} fps<br>${statText}`; }
+});
+
+// If a settings.json sits next to the viewer, use it as the starting state.
+// Each model opens with its own saved look (a rig tuned for a black cabinet would blow out a light one).
+MODELS.forEach((m) => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name; $('modelSel').appendChild(o); });
+$('modelSel').value = MODEL.id;
+$('modelSel').onchange = (e) => { location.search = e.target.value === MODELS[0].id ? '' : '?model=' + e.target.value; };
+if (MODEL.fileMaterials) {
+  $('matModeRow').style.display = '';
+  if (!MODEL.guessMetals) ['copperCount', 'silverCount'].forEach((id) => ($(id).closest('.row').style.display = 'none'));   // those sliders guess metals; this model knows them
+}
+fetch(urlParams.get('settings') || MODEL.settings, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((s) => { if (s) applySettings(s); }).catch(() => {}).finally(() => loadURL(MODEL_URL));
+</script>
+</body>
+</html>

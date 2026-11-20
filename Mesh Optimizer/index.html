@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mesh Optimizer — OBJ → viewer GLB</title>
+<link rel="stylesheet" href="styles.css" />
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<aside id="panel">
+  <h1>Mesh Optimizer</h1>
+  <p class="sub">CAD OBJ → compact viewer GLB (pieces, materials, explode data, meshopt-compressed) + <code>.pieces.bin</code> sidecar — the same pipeline that produced <code>rdp-600-web.glb</code>.</p>
+
+  <div id="drop" class="drop">
+    <strong>Drop an .obj here</strong>
+    <span>…with its .mtl alongside, if it has one</span>
+    <button id="pick" type="button">Choose files</button>
+    <input id="file" type="file" accept=".obj,.mtl" multiple hidden />
+  </div>
+
+  <h2>Options</h2>
+  <div class="row"><label for="scale">Unit scale</label><input id="scale" type="number" step="0.0001" value="1" /></div>
+  <div class="hint">Multiplier to get metres. KeyShot exports of these cabinets used 0.6667.</div>
+  <div class="row"><label for="ratio">Keep triangles <span class="val" id="ratioVal">10%</span></label><input id="ratio" type="range" min="1" max="100" step="1" value="10" /></div>
+  <div class="row"><label for="error">Error limit <span class="val" id="errorVal">1.0%</span></label><input id="error" type="range" min="0.1" max="5" step="0.1" value="1" /></div>
+  <div class="row"><label for="split">Meshes from</label>
+    <select id="split">
+      <option value="o" selected>o lines (g = piece groups)</option>
+      <option value="og">o and g lines</option>
+      <option value="none">single mesh</option>
+    </select></div>
+
+  <div class="btns">
+    <button id="run" disabled>Optimize</button>
+  </div>
+
+  <h2>Progress</h2>
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div id="stage" class="stage">Waiting for a file…</div>
+  <pre id="log"></pre>
+
+  <div id="results" hidden>
+    <h2>Result</h2>
+    <table id="statTable">
+      <tr><th></th><th>In</th><th>Out</th></tr>
+      <tr><td>Size</td><td id="sIn"></td><td id="sOut"></td></tr>
+      <tr><td>Verts</td><td id="vIn"></td><td id="vOut"></td></tr>
+      <tr><td>Tris</td><td id="tIn"></td><td id="tOut"></td></tr>
+      <tr><td>Pieces</td><td colspan="2" id="pieces"></td></tr>
+    </table>
+    <div class="btns">
+      <button id="dlGlb">Download .glb</button>
+      <button id="dlBin">Download .pieces.bin</button>
+    </div>
+    <div class="row"><label for="explode">Preview explode <span class="val" id="explodeVal">0</span></label><input id="explode" type="range" min="0" max="2" step="0.01" value="0" /></div>
+    <div class="hint">Preview uses the exact bytes you'll download, decoded with the viewer's meshopt decoder. Drop the two files into <code>Home&nbsp;Page&nbsp;Demo/viewer/models/</code> and point a MODELS entry at the .glb.</div>
+  </div>
+</aside>
+<div id="dropHint" hidden>Drop .obj / .mtl</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
