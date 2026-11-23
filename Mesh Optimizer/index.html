@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Mesh Optimizer — OBJ → viewer GLB</title>
+<title>Mesh Optimizer</title>
 <link rel="stylesheet" href="styles.css" />
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three": "./vendor/three.module.js",
+  "three/addons/": "./vendor/addons/"
 } }
 </script>
 </head>
@@ -17,30 +17,71 @@
 
 <aside id="panel">
   <h1>Mesh Optimizer</h1>
-  <p class="sub">CAD OBJ → compact viewer GLB (pieces, materials, explode data, meshopt-compressed) + <code>.pieces.bin</code> sidecar — the same pipeline that produced <code>rdp-600-web.glb</code>.</p>
+  <p class="sub">Optimize OBJ, FBX, or GLB models into compact GLBs.</p>
+  <div id="lightingStatus" class="hint" role="status">Loading light.hdr lighting…</div>
+  <div class="tabs" role="tablist" aria-label="Preview tools">
+    <button id="optimizeTab" type="button" role="tab" aria-controls="optimizePanel" aria-selected="true">Optimize</button>
+    <button id="lightingTab" type="button" role="tab" aria-controls="lightingPanel" aria-selected="false" tabindex="-1">Lighting</button>
+    <button id="materialsTab" type="button" role="tab" aria-controls="materialsPanel" aria-selected="false" tabindex="-1">Materials</button>
+    <button id="sceneTab" type="button" role="tab" aria-controls="scenePanel" aria-selected="false" tabindex="-1">Scene</button>
+  </div>
 
+  <section id="optimizePanel" role="tabpanel" aria-labelledby="optimizeTab">
   <div id="drop" class="drop">
-    <strong>Drop an .obj here</strong>
-    <span>…with its .mtl alongside, if it has one</span>
+    <strong>Drop an .obj, .glb or .fbx here</strong>
+    <span>FBX uses group materials; OBJ can include its .mtl</span>
     <button id="pick" type="button">Choose files</button>
-    <input id="file" type="file" accept=".obj,.mtl" multiple hidden />
+    <input id="file" type="file" accept=".obj,.mtl,.glb,.fbx,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.tga,.dds,.psd" multiple hidden />
   </div>
 
   <h2>Options</h2>
-  <div class="row"><label for="scale">Unit scale</label><input id="scale" type="number" step="0.0001" value="1" /></div>
-  <div class="hint">Multiplier to get metres. KeyShot exports of these cabinets used 0.6667.</div>
-  <div class="row"><label for="ratio">Keep triangles <span class="val" id="ratioVal">10%</span></label><input id="ratio" type="range" min="1" max="100" step="1" value="10" /></div>
-  <div class="row"><label for="error">Error limit <span class="val" id="errorVal">1.0%</span></label><input id="error" type="range" min="0.1" max="5" step="0.1" value="1" /></div>
-  <div class="row"><label for="split">Meshes from</label>
-    <select id="split">
-      <option value="o" selected>o lines (g = piece groups)</option>
-      <option value="og">o and g lines</option>
-      <option value="none">single mesh</option>
+  <div class="row"><label for="format">Output</label>
+    <select id="format">
+      <option value="portable" selected>Standard GLB (Blender, engines)</option>
+      <option value="viewer">Website viewer (+ pieces.bin)</option>
     </select></div>
+  <div class="hint">Viewer output is available for OBJ only. FBX and GLB use standard GLB with their converted materials and hierarchy.</div>
+
+  <details class="group">
+    <summary>Optimize settings</summary>
+    <div class="row"><label for="keep">Keep triangles <span class="val" id="keepVal">10%</span></label><input id="keep" type="range" min="1" max="100" step="1" value="10" /></div>
+    <div class="row"><label for="errmm">Detail protection <span class="val" id="errmmVal">1.0 mm</span></label><input id="errmm" type="range" min="0.1" max="20" step="0.1" value="1" /></div>
+    <div class="hint">Absolute simplification error in model units (shown as millimetres for metre-scale models); lower values generally preserve more detail. It is not a guaranteed maximum displacement.</div>
+    <div class="hint">FBX defaults: 5% triangles, 3 mm error, compact positions and normals. Tuned to approximately 5 MB for the cabinet; other models may differ. For more detail, keep more triangles or lower the error.</div>
+    <div class="row"><label for="edges">Edge preservation</label>
+      <select id="edges">
+        <option value="balanced" selected>Balanced</option>
+        <option value="lock">Strict (lock hard edges)</option>
+      </select></div>
+    <div class="hint">Strict asks the simplifier to preserve borders and folds — cleaner edges, potentially bigger files.</div>
+    <div class="row"><label for="scale">Unit scale</label><input id="scale" type="number" step="0.0001" value="1" /></div>
+    <div class="hint">OBJ only: multiplier to get metres. KeyShot exports of these cabinets used 0.6667.</div>
+    <div class="row"><label for="split">Meshes from</label>
+      <select id="split">
+        <option value="o" selected>o lines (g = piece groups)</option>
+        <option value="og">o and g lines</option>
+        <option value="none">single mesh</option>
+      </select></div>
+  </details>
+
+  <details class="group">
+    <summary>Normals</summary>
+    <div class="row"><label for="normals">Mode</label>
+      <select id="normals">
+        <option value="seams" selected>Recompute (keep seams)</option>
+        <option value="auto">Recompute with angle (re-split)</option>
+        <option value="keep">Keep from source</option>
+      </select></div>
+    <div class="row" id="normalAngleRow"><label for="normalAngle">Soften angle <span class="val" id="normalAngleVal">45°</span></label><input id="normalAngle" type="range" min="0" max="180" step="1" value="45" /></div>
+    <div class="hint">OBJ only. Keep seams rebuilds normals while retaining source splits. With angle re-splits by crease angle. FBX and GLB retain imported normals.</div>
+  </details>
 
   <div class="btns">
     <button id="run" disabled>Optimize</button>
+    <button id="rerun" disabled>Recompute normals</button>
+    <button id="cancel" hidden>Cancel</button>
   </div>
+  <div class="hint">OBJ only: recompute re-packs the last optimized geometry with the current Normals / Output settings.</div>
 
   <h2>Progress</h2>
   <div class="bar"><div class="fill" id="fill"></div></div>
@@ -60,11 +101,97 @@
       <button id="dlGlb">Download .glb</button>
       <button id="dlBin">Download .pieces.bin</button>
     </div>
+    <div id="detail"></div>
+    <div class="row"><label for="wire">Wireframe</label><input id="wire" type="checkbox" /></div>
     <div class="row"><label for="explode">Preview explode <span class="val" id="explodeVal">0</span></label><input id="explode" type="range" min="0" max="2" step="0.01" value="0" /></div>
-    <div class="hint">Preview uses the exact bytes you'll download, decoded with the viewer's meshopt decoder. Drop the two files into <code>Home&nbsp;Page&nbsp;Demo/viewer/models/</code> and point a MODELS entry at the .glb.</div>
+    <div class="hint">Preview uses the exact bytes you'll download, decoded with the meshopt decoder. Website-format OBJ exports also include a pieces sidecar.</div>
   </div>
+  </section>
+  <section id="lightingPanel" role="tabpanel" aria-labelledby="lightingTab" hidden>
+    <h2>HDR environment</h2>
+    <div class="row"><label for="hdrRotation">Rotation <span class="val" id="hdrRotationVal">0°</span></label><input id="hdrRotation" type="range" min="-180" max="180" step="1" value="0" /></div>
+    <div class="row"><label for="exposure">Exposure <span class="val" id="exposureVal">1.00</span></label><input id="exposure" type="range" min="0.1" max="3" step="0.05" value="1" /></div>
+    <div class="hint">Rotate light.hdr around the vertical axis. ACES tone mapping stays enabled.</div>
+    <button id="reloadEnvironment" type="button" disabled>Update HDR lighting</button>
+    <div class="hint">Replace light.hdr in the assets folder, then update to reload it without restarting. For portable use, put replacements in an assets folder beside the executable. Update breakup texture is in Scene.</div>
+    <div class="row"><label for="aaMode">Anti-aliasing</label><select id="aaMode">
+      <option value="off">Off</option>
+      <option value="fxaa">FXAA (fast)</option>
+      <option value="msaa2">MSAA 2x</option>
+      <option value="msaa4" selected>MSAA 4x</option>
+      <option value="msaa8">MSAA 8x</option>
+    </select></div>
+    <div id="aaHint" class="hint">Anti-aliasing works with or without SSAO. Higher MSAA levels use more GPU memory. Unsupported levels are disabled.</div>
+    <details class="group" open>
+      <summary>Key light &amp; soft shadows</summary>
+      <div class="row"><label for="keyEnabled">Enable key light</label><input id="keyEnabled" type="checkbox" checked /></div>
+      <div class="row"><label for="keyIntensity">Intensity <span class="val" id="keyIntensityVal"></span></label><input id="keyIntensity" type="range" min="0" max="10" step="0.05" value="1.2" /></div>
+      <div class="row"><label for="keyColor">Light color</label><input id="keyColor" type="color" value="#ffffff" /></div>
+      <div class="row"><label for="keyAzimuth">Azimuth <span class="val" id="keyAzimuthVal"></span></label><input id="keyAzimuth" type="range" min="-180" max="180" step="1" value="-45" /></div>
+      <div class="row"><label for="keyElevation">Elevation <span class="val" id="keyElevationVal"></span></label><input id="keyElevation" type="range" min="5" max="85" step="1" value="50" /></div>
+      <div class="row"><label for="shadowsEnabled">Enable shadows</label><input id="shadowsEnabled" type="checkbox" checked /></div>
+      <div class="row"><label for="shadowStrength">Ground strength <span class="val" id="shadowStrengthVal"></span></label><input id="shadowStrength" type="range" min="0" max="1" step="0.01" value="0.5" /></div>
+      <div class="row"><label for="shadowSoft">Softness <span class="val" id="shadowSoftVal"></span></label><input id="shadowSoft" type="range" min="0" max="24" step="0.1" value="6.6" /></div>
+      <div class="row"><label for="shadowFade">Distance fade <span class="val" id="shadowFadeVal"></span></label><input id="shadowFade" type="range" min="0" max="1" step="0.01" value="0.36" /></div>
+      <div class="row"><label for="shadowFadeDistance">Fade distance (radii) <span class="val" id="shadowFadeDistanceVal"></span></label><input id="shadowFadeDistance" type="range" min="0.1" max="20" step="0.1" value="3.5" /></div>
+      <div class="row"><label for="shadowContact">Contact blur (% radius) <span class="val" id="shadowContactVal"></span></label><input id="shadowContact" type="range" min="0" max="0.5" step="0.01" value="0.05" /></div>
+      <div class="row"><label for="shadowMapSize">Shadow resolution</label><select id="shadowMapSize"><option value="1024">1024 (fast)</option><option value="2048" selected>2048</option><option value="4096">4096 (sharp)</option></select></div>
+      <div class="row"><label for="shadowBias">Depth bias <span class="val" id="shadowBiasVal"></span></label><input id="shadowBias" type="range" min="-0.005" max="0.005" step="0.00001" value="-0.00002" /></div>
+      <div class="row"><label for="shadowNormalBias">Normal bias (texels) <span class="val" id="shadowNormalBiasVal"></span></label><input id="shadowNormalBias" type="range" min="0" max="5" step="0.1" value="1.5" /></div>
+      <div id="shadowHint" class="hint">Original viewer's contact-softening shadows: crisp at contact, wider and lighter farther from the caster. Strength and distance fade affect the backdrop/ground; the model also receives standard self-shadows. Azimuth 0 faces +Z. HDR rotation is independent.</div>
+      <div class="hint">Shadows land on psych; hiding it enables a model-aligned shadow-only floor. Glass meshes do not cast. Shadows pause in wireframe/exploded views. Static shadow maps update only when needed.</div>
+    </details>
+    <h2>Screen-space ambient occlusion</h2>
+    <div class="row"><label for="ssaoEnabled">Enable SSAO</label><input id="ssaoEnabled" type="checkbox" /></div>
+    <div class="row"><label for="aoStrength">Strength <span class="val" id="aoStrengthVal">1.00</span></label><input id="aoStrength" type="range" min="0" max="3" step="0.05" value="1" /></div>
+    <div class="row"><label for="aoRadius">Radius <span class="val" id="aoRadiusVal">2.0%</span></label><input id="aoRadius" type="range" min="0.1" max="20" step="0.1" value="2" /></div>
+    <div class="row"><label for="aoBias">Bias <span class="val" id="aoBiasVal">0.05%</span></label><input id="aoBias" type="range" min="0.01" max="1" step="0.01" value="0.05" /></div>
+    <div class="row"><label for="aoDistance">Distance cutoff <span class="val" id="aoDistanceVal">10.0%</span></label><input id="aoDistance" type="range" min="1" max="50" step="0.5" value="10" /></div>
+    <div class="row"><label for="aoQuality">Resolution</label><select id="aoQuality"><option value="0.5" selected>Half (faster)</option><option value="1">Full</option></select></div>
+    <div class="hint">Radius, bias and cutoff are percentages of the model's bounding-sphere radius. Higher bias reduces surface speckling. SSAO ignores glass and is suspended in wireframe and exploded views.</div>
+    <div class="hint">Preview only: lighting does not change the model, camera, materials or downloaded GLB. SSAO starts off to keep large models responsive.</div>
+    <div class="btns"><button id="resetLighting" type="button">Reset lighting</button><button id="saveLighting" type="button" disabled>Save lighting</button></div>
+    <div id="lightingSaveStatus" class="hint" role="status">Loading saved lighting...</div>
+    <div class="hint">Save writes lighting.json beside the executable. Saved HDR, key light, shadows, exposure, SSAO and anti-aliasing settings load automatically.</div>
+  </section>
+  <section id="materialsPanel" role="tabpanel" aria-labelledby="materialsTab" hidden>
+    <h2>Material library</h2>
+    <div class="hint">Edit finishes below. Group names match exactly, ignoring numeric suffixes: Blue and Blue_2 match Blue. Apply assigns the selected material to meshes in the deepest matching groups.</div>
+    <div class="row"><label for="newMaterialName">New material</label><input id="newMaterialName" type="text" maxlength="80" placeholder="Material name" /></div>
+    <div class="btns"><button id="addMaterial" type="button">Add material</button><button id="saveMaterials" type="button">Save all materials</button></div>
+    <div id="materialStatus" class="hint" role="status">Loading material library…</div>
+    <div class="hint">Save all writes materials.json beside the executable and loads it next time. Unsaved edits are temporary. Unmatched FBX groups use Default; Default cannot be deleted. Assignment is available for standard GLB output.</div>
+    <details class="group" open>
+      <summary>Global roughness breakup</summary>
+      <div class="row"><label for="roughnessBreakupEnabled">Enable roughness breakup</label><input id="roughnessBreakupEnabled" type="checkbox" /></div>
+      <div class="row"><label for="roughnessBreakupBlend">Blend <span class="val" id="roughnessBreakupBlendVal">0.25</span></label><input id="roughnessBreakupBlend" type="range" min="0" max="1" step="0.01" value="0.25" /></div>
+      <div class="row"><label for="roughnessBreakupScale">Texture scale</label><input id="roughnessBreakupScale" type="number" min="0.05" max="50" step="any" value="1" required /></div>
+      <button id="updateMaterialBreakup" type="button" disabled>Update breakup texture</button>
+      <div id="materialBreakupStatus" class="hint" role="status">Loading shared breakup texture...</div>
+      <div class="hint">Preview only, on every assigned library material including new materials. Blend 0 keeps each material's roughness; 1 uses the grayscale texture. Shared world-space 3D projection works without UVs; scale is repeats per scene unit. Uses the same breakup.jpg as Scene, with independent controls. Save all materials keeps these settings; exported GLBs are unchanged.</div>
+    </details>
+    <div id="palette"></div>
+  </section>
+  <section id="scenePanel" role="tabpanel" aria-labelledby="sceneTab" hidden>
+    <h2>Backdrop</h2>
+    <div id="backdropStatus" class="hint" role="status">Loading psych.fbx...</div>
+    <div class="hint">Preview only: never included in the exported model or outliner. Original FBX position and scale are preserved; transforms below are offsets from the original.</div>
+    <div id="sceneControls"></div>
+    <h2>Saved scene looks</h2>
+    <div class="row"><label for="scenePreset">Look</label><select id="scenePreset" disabled><option value="">No saved looks</option></select></div>
+    <div class="btns"><button id="loadScenePreset" type="button" disabled>Load look</button><button id="saveScenePreset" type="button" disabled>Save changes</button></div>
+    <div class="row"><label for="scenePresetName">New look name</label><input id="scenePresetName" type="text" maxlength="80" placeholder="Studio blue" /></div>
+    <div class="btns"><button id="saveSceneAs" type="button" disabled>Save as new look</button><button id="resetScene" type="button">Reset scene</button></div>
+    <div id="sceneSaveStatus" class="hint" role="status">Loading saved looks...</div>
+    <div class="hint">Save as keeps multiple named looks in scene-presets.json beside the executable. Each includes the gradient, backdrop finish, visibility and transforms. Load look remembers the selection for next launch. Unsaved edits are temporary.</div>
+  </section>
 </aside>
-<div id="dropHint" hidden>Drop .obj / .mtl</div>
+
+<aside id="outliner" hidden>
+  <h1>Outliner</h1>
+  <div id="tree"></div>
+</aside>
+<div id="dropHint" hidden>Drop a model and its companion files</div>
 
 <script type="module" src="main.js"></script>
 </body>

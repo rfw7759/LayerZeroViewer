@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "lighting": {
+    "hdrRotation": -2,
+    "exposure": 1,
+    "aoStrength": 2.1,
+    "aoRadius": 2.8,
+    "aoBias": 0.04,
+    "aoDistance": 10,
+    "keyIntensity": 1.35,
+    "keyAzimuth": -148,
+    "keyElevation": 36,
+    "shadowStrength": 1,
+    "shadowSoft": 20.8,
+    "shadowFade": 0.47,
+    "shadowFadeDistance": 3.9,
+    "shadowContact": 0,
+    "shadowBias": 0.005,
+    "shadowNormalBias": 0.1,
+    "aaMode": "msaa8",
+    "aoQuality": 1,
+    "ssaoEnabled": true,
+    "keyEnabled": true,
+    "shadowsEnabled": true,
+    "keyColor": "#ffffff",
+    "shadowMapSize": 2048
+  }
+}
