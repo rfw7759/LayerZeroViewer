@@ -10,9 +10,44 @@ scene hierarchy. GLB keeps its materials; FBX uses custom group materials instea
 or a `.glb` or `.fbx`, pick an output format, click **Optimize**, then download. After each run the panel
 lists the material names and animation names/durations found in the model.
 
+**Load** reopens an exported project `.zip`, restoring its original model identity, saved
+animation views, current pose/hidden nodes, camera, materials, lighting, scene looks and assets.
+No extraction or optimization is required. Edit normally, then Export a new ZIP to keep the work.
+Imported views replace that model's views in memory, retaining other products' views.
+Opening a ZIP does not write any settings beside the executable; Save buttons still save explicitly.
+Only the validated settings/model/assets are read; scripts in the ZIP are never executed.
+Settings are limited to 1 MB and referenced model/assets to 512 MB unpacked.
+Bare `.glb` files also open directly (including meshopt-compressed output), without
+running the optimizer or changing geometry. Drop onto the Load tab or use its file picker.
+Tagged Mesh Optimizer materials populate the material controls from the file; ordinary GLB
+materials stay intact. Lighting, backdrop and saved views are separate from a bare GLB.
+
+**Export** downloads a portable ZIP containing `settings.json`, the current `model.glb`,
+the successfully loaded HDR/psych/breakup assets and a version-matched offline viewer.
+It captures current unsaved material/lighting/scene controls, camera and clipping planes,
+AO/DOF/AA/shadows, global roughness breakup and opt-outs, staging/hidden nodes, saved scene
+looks and this model's saved animation views. Preview staging is stored as settings, not
+baked into geometry. Export does not overwrite the settings beside the executable.
+Serve the extracted folder over HTTP and open its `index.html` to preview; `file://` is not supported.
+
+For **Home Page Demo**, extract each ZIP into its own folder, for example
+`Home Page Demo/viewer/projects/my-product/`. In
+`Home Page Demo/viewer/projects.json`, set `hero`, `sts`, `pdu` or `rpp` to
+`"projects/my-product/settings.json"`. Paths are relative to that configuration file.
+`null` keeps that module's original viewer unchanged. Each configured module uses the
+exported runtime, not an approximation through the legacy viewer's controls.
+Saved views become product-module view buttons in saved order; no saved views means no
+view menu. The exported current shot is used by the hero; product modules start on their
+first saved view when present. New exports do not contain the legacy hero's scroll-camera
+choreography (there is no such timeline in the editor).
+The JSON is versioned (`format: "layerzero-viewer-project"`, `version: 1`) and references
+assets relative to itself, so product folders can be moved without editing the manifest.
+
 FBX is converted in the browser to a standard GLB before optimization. Its incoming materials,
 textures and vertex colors are intentionally ignored. The outliner shows the resulting groups and
 meshes; use the arrows to collapse or expand groups and click a name to hide or show that branch.
+Top-level groups start expanded; deeper branches load when opened, without a row limit that could
+hide later sibling groups on large products. Newly opened rows reflect saved visibility.
 FBX features not supported by the Three.js FBX loader or glTF exporter may not survive conversion.
 Test your own file, especially animations, skinning and morph targets.
 FBX parsing and conversion run in a background worker; large models may take several minutes
@@ -42,14 +77,34 @@ The **Lighting** tab provides vertical-axis HDR rotation, exposure, and optional
 strength, radius, bias, distance cutoff and half/full-resolution controls. SSAO starts off;
 half resolution reduces GPU cost without lowering the beauty-render resolution. Radius,
 bias and cutoff scale with the model's bounding-sphere radius. Glass does not occlude the
-SSAO depth pass; wireframe and exploded views suspend SSAO. Reset lighting restores the
+SSAO depth pass; wireframe and baked shader-only exploded views suspend SSAO. Standard imported
+models use real preview transforms, retaining SSAO and shadows while staged. Reset lighting restores the
 defaults. These preview-only settings preserve the camera and palette and do not alter
 the downloaded GLB or its size. ACES remains enabled with and without SSAO.
+**Limit AO to model vicinity** adds a receiver-distance limit, separate from the sample-depth
+cutoff. Maximum distance is measured from the nearest point of the staged model's world-space
+bounding box, in model radii, not from the camera. **Falloff** is the percentage of that range
+over which AO fades smoothly to zero; 0 makes a hard cutoff. Model surfaces inside the bounds
+retain their AO, while distant floor/background loses it.
+**Psych floor only** applies AO to the upward-facing backdrop floor, fades it along the curve
+and excludes upright walls. It does not remove AO from vertical model surfaces. Both masks apply
+after the AO blur so blur cannot smear AO back onto excluded walls. They follow camera moves,
+backdrop transforms/reloads and preview staging. Existing lighting files keep these options off
+until enabled; all controls persist with Save lighting.
 Anti-aliasing offers Off, FXAA, and supported 2x/4x/8x MSAA levels, whether SSAO is on or off.
 The default is 4x MSAA, or FXAA when this GPU cannot multisample the render target.
 Unsupported levels are disabled. FXAA runs after ACES/sRGB conversion; higher MSAA levels
 use more GPU memory. Reset lighting also restores the default anti-aliasing mode.
-**Save lighting** writes HDR rotation, exposure, SSAO and anti-aliasing settings to
+**Depth of field** in Lighting optionally blurs objects in front of or behind the focus plane.
+Focus follows the orbit target by default; disable **Focus on orbit target** for manual distance.
+Manual focus distance and the in-focus range on either side of the focus plane are in model radii.
+Blur strength and maximum blur in display pixels control the effect independently.
+DOF starts off, runs before ACES/output conversion and works with SSAO and all AA modes.
+Transparent/transmissive meshes use the opaque depth behind them rather than defining a focus plane.
+It is a screen-space approximation, so depth boundaries can show blur bleed rather than physically
+accurate optical bokeh. Wireframe and baked shader-only explode suspend DOF; real transform staging
+keeps it active. Changing these preview controls does not move the camera or change exports.
+**Save lighting** writes HDR rotation, exposure, SSAO, DOF and anti-aliasing settings to
 `desktop/lighting.json` (beside the executable), and reloads them on startup. If a saved MSAA
 level is unsupported on the current GPU, the app visibly falls back to FXAA.
 
@@ -63,7 +118,15 @@ The shadow camera fits the model's light-space footprint, not the whole backdrop
 Raise resolution before increasing bias; excessive negative depth bias or normal bias can detach
 shadows from the model. The backdrop uses a separate soft-shadow layer; the model receives standard
 PCF self-shadows. Hiding the backdrop enables a shadow-only floor at the model's base.
-Fully transparent/transmissive meshes do not cast shadows. Wireframe and exploded views suspend
+All model meshes cast and receive shadows, including transparent/transmissive materials.
+Shadow maps render both sides of model surfaces so thin/open door panels can shadow other
+meshes without changing their visible material sidedness. Keep depth bias close to zero:
+large positive values can erase nearby shadows or cause self-shadowing artifacts.
+Material opacity controls shadow coverage using stable alpha-hashed depth maps: opacity 1
+casts full shadows, intermediate values cast lighter, dithered shadows, and 0 casts none.
+Opacity textures and alpha cutouts also affect the depth map. This is an approximation,
+not physically transmitted/colored glass shadows; transmission alone does not reduce shadow opacity.
+Wireframe and baked shader-only exploded views suspend
 shadows. Static maps update on lighting, model, visibility, finish or backdrop changes; animated
 models update each frame. **Save lighting** includes all these controls, and older saved lighting
 files gain the new light/shadow defaults without losing HDR/AA/SSAO values. Everything is preview-only:
@@ -74,13 +137,34 @@ FBX transforms and units are retained, without fitting it to the model. Position
 and independent XYZ scales let you place it yourself. The expanded **Backdrop rotation** section
 provides X/Y/Z sliders in degrees; these are saved with each scene look. Reset scene restores the original placement.
 It is not part of model bounds/framing, the outliner, model materials, wireframe, or exported GLBs.
-The far clipping plane expands as needed to show the backdrop without moving the camera.
-**Camera** controls in Scene expose field of view, position XYZ and orbit-target XYZ. Orbiting
+With **Auto clipping** enabled, the far plane expands as needed to show the backdrop without moving the camera.
+**Camera** controls in Scene expose field of view, position XYZ, orbit-target XYZ and near/far planes.
+Disable Auto clipping to edit the planes; manual values remain fixed during imports, orbiting,
+framing and backdrop updates. Near must be positive and Far must exceed Near. Orbiting
 and zooming update these values too. Model imports and normal repacks now keep the current shot,
 including FOV; use **Frame model** to fit an imported model explicitly. It preserves view direction
-and accounts for FOV and viewport aspect. Near/far clipping adapts without moving the camera.
+and accounts for FOV and viewport aspect. Automatic near/far clipping adapts without moving the camera.
 Newly saved scene looks include the current camera shot and restore it on load/startup; older
 looks without camera data leave the current shot alone. Reset scene also resets the camera.
+
+The **Animation** tab stages imported models without changing their exported geometry or animations:
+- **Exploded view:** amount and all/horizontal/vertical/X/Z directions. Includes mesh parts in
+  every model branch, not just `Panels`; no product-specific group names are required.
+- **Doors:** direct children of a group named `Panels` use their existing local hinge pivots.
+  Each panel has an opening angle, hinge axis and reverse swing, plus Open all/Close all.
+- **Breakdown:** front/back, side/side, lift, line-up, spacing, tucked wings, fan and core turn.
+- **Section cut:** removes whole mesh pieces by their original bounding boxes, matching the original
+  viewer. Choose axis, position, kept side and center/any/fully-past tests; it is not a capped surface slice.
+- **Saved views:** named poses, door settings and manually hidden branches per imported filename.
+  Save camera angle too optionally includes the camera/lens/clipping settings. Load transitions
+  smoothly between poses and orbits between camera shots; views without cameras return from
+  a saved close-up to the prior shot. Update/Delete edit the saved list.
+
+Views persist in `desktop/animation-views.json` beside the executable, independently of look/material
+settings. Reoptimizing the same filename retains its views; changing its hierarchy may invalidate
+saved node paths, which is reported when loading. Imported clips pause during active staging and
+resume when assembled. Assembled resets staging and hidden parts; Show all parts clears manual
+hiding but leaves section cuts active. These controls do not modify downloaded GLB bytes.
 
 The backdrop uses a physical diffuse-gradient shader with three editable colors and an adjustable
 middle stop. Choose linear, radial or conic gradients, XY/XZ/YZ projection or original UVs, angle,
@@ -99,9 +183,14 @@ breakup distance is the maximum positive/negative shift as a fraction of the gra
 Distance 0 creates undistorted bands. Breakup controls save with each scene look; existing saved
 looks load with breakup disabled and retain their appearance. The texture is not embedded in model exports.
 
-**Update breakup texture** in Scene and **Update HDR lighting** in Lighting reread the files
+**Update psych** in Scene reloads `assets/psych.fbx` without restarting. It replaces the backdrop
+geometry and refreshes its gradient bounds and soft-shadow receivers, while retaining the camera,
+gradient/material settings, visibility and transform offsets. Invalid or empty replacements report
+an error and keep the previous backdrop. Backdrop geometry remains excluded from model exports.
+
+**Update breakup texture** and **Update psych** in Scene and **Update HDR lighting** in Lighting reread the files
 without restarting or changing the camera/material palette. Keep the filenames `breakup.jpg`
-and `light.hdr`. With the executable in `desktop`, replacements can stay in `Mesh Optimizer/assets`.
+and `light.hdr` (or `psych.fbx` for the backdrop). With the executable in `desktop`, replacements can stay in `Mesh Optimizer/assets`.
 For portable use, put them in an `assets` folder beside the executable; this folder takes priority
 over the parent project's assets. If neither exists, the packaged originals are used. The loaded
 source is shown in each texture's status. Node development uses `Mesh Optimizer/assets`.
@@ -128,6 +217,9 @@ on all assigned library materials, including newly added ones and Glass. Enable 
 **Blend**: 0 retains each material's base roughness, 1 uses the grayscale image as roughness.
 **Texture scale** sets repeats per scene unit. World-space triplanar projection works without UVs,
 including on compact CAD geometry; the pattern stays in world space when parts move.
+Each material's **Use global roughness** checkbox starts checked, including in older libraries.
+Uncheck it to keep that material's base roughness regardless of the global blend; other materials
+continue using the global effect. This choice updates immediately and saves with the material library.
 These controls are independent of gradient breakup and save with **Save all materials**, not
 scene looks. Existing libraries load with roughness breakup off. **Update breakup texture** in
 either tab replaces the one shared texture for both effects and retains it on load failure.

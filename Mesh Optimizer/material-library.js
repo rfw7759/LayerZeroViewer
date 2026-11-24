@@ -7,7 +7,7 @@ export function materialGroupName(name) {
 
 export function newLibraryMaterial(name) {
   return { name, groupName: '', color: '#aaaaaa', roughness: 0.5, metalness: 0,
-    opacity: 1, transmission: 0, clearcoat: 0 };
+    opacity: 1, transmission: 0, clearcoat: 0, useGlobalRoughness: true };
 }
 
 export function createDefaultLibrary(finishFor) {
@@ -39,7 +39,10 @@ export function validateMaterialLibrary(document) {
       if (groups.has(group)) throw new Error(`Group "${group}" is assigned more than once. Use Apply to transfer its assignment.`);
       groups.add(group);
     }
-    const material = { name, groupName, color: entry.color };
+    if (entry.useGlobalRoughness !== undefined && typeof entry.useGlobalRoughness !== 'boolean') {
+      throw new Error(`${name}: useGlobalRoughness must be a boolean.`);
+    }
+    const material = { name, groupName, color: entry.color, useGlobalRoughness: entry.useGlobalRoughness ?? true };
     for (const field of MATERIAL_FIELDS) {
       if (!Number.isFinite(entry[field]) || entry[field] < 0 || entry[field] > 1) {
         throw new Error(`${name}: ${field} must be between 0 and 1.`);

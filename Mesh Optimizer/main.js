@@ -15,11 +15,15 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { paletteGlb } from './group-materials.js';
 import { getMaterialFinish } from './pipeline.js';
 import { createDefaultLibrary, newLibraryMaterial, validateMaterialLibrary, libraryBindings, materialGroupName, roughnessBreakupDefaults } from './material-library.js';
-import { lightingDefaults, shadowDefaults, validateLighting, settingsRequest } from './look-settings.js';
+import { lightingDefaults, shadowDefaults, dofDefaults, aoRangeDefaults, validateLighting, validateAnimationViews, settingsRequest } from './look-settings.js';
 import { createScenePreview } from './scene-preview.js';
 import { createPreviewLight } from './soft-shadows.js';
-import { loadPreviewTexture } from './preview-assets.js';
+import { loadPreviewTexture, getPreviewAssetBytes, rememberPreviewAsset, setPreviewAssetSources, getPreviewAssetSources, snapshotPreviewAssets } from './preview-assets.js';
+import { buildProjectZip, readProjectZip, projectAssets } from './project-bundle.js';
 import { createRoughnessBreakup } from './roughness-breakup.js';
+import { createAnimationPreview } from './animation-preview.js';
+import { DepthOfFieldPass } from './dof-preview.js';
+import { createAoRange } from './ao-preview.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -35,7 +39,7 @@ $('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#1b1d22');
 let environmentTarget = null;
-async function loadEnvironment() {
+async function loadEnvironment(throwOnError = false) {
   $('reloadEnvironment').disabled = true;
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
@@ -47,12 +51,14 @@ async function loadEnvironment() {
     const previous = environmentTarget;
     environmentTarget = next;
     scene.environment = next.texture;
+    rememberPreviewAsset('light.hdr', asset.bytes);
     previous?.dispose();
     $('lightingStatus').textContent = 'light.hdr lighting from ' + asset.source + ' · ACES tone mapping';
   } catch (error) {
     $('lightingStatus').textContent = 'HDR lighting failed: ' + error.message
       + (environmentTarget ? ' Keeping the previous lighting.' : '');
     log('HDR lighting failed: ' + error.message);
+    if (throwOnError) throw error;
   } finally {
     if (hdr) hdr.dispose();
     pmrem.dispose();
@@ -60,7 +66,7 @@ async function loadEnvironment() {
   }
 }
 $('reloadEnvironment').addEventListener('click', () => loadEnvironment());
-loadEnvironment();
+const environmentReady = loadEnvironment();
 
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 100);
 camera.position.set(2, 1.6, 2.5);
@@ -96,7 +102,9 @@ const defaultAaMode = supportedSamples.includes(4) ? 'msaa4' : 'fxaa';
 $('aaMode').value = defaultAaMode;
 if (defaultAaMode === 'fxaa') $('aaHint').textContent = '4x MSAA is unavailable on this GPU; FXAA is selected. Disabled MSAA levels are unsupported.';
 
-let composer = null, ssao = null, fxaa = null, modelRadius = 1;
+let composer = null, ssao = null, fxaa = null, dof = null, modelRadius = 1;
+let dofSettings = { ...dofDefaults };
+let aoRange = null, aoRangeSettings = { ...aoRangeDefaults };
 function updateAntiAliasing() {
   if (!composer) return;
   const mode = $('aaMode').value;
@@ -129,7 +137,10 @@ function createPostprocessing() {
         .some((mat) => mat.transparent || mat.transmission > 0)) object.visible = false;
     });
   };
+  aoRange = createAoRange(ssao, scenePreview.backdrop);
   composer.addPass(ssao);
+  dof = new DepthOfFieldPass(scene, camera);
+  composer.addPass(dof);
   composer.addPass(new OutputPass());
   // FXAA expects display-referred color, so it follows ACES and the sRGB output conversion.
   fxaa = new ShaderPass(FXAAShader);
@@ -148,17 +159,18 @@ function updateSsao() {
   uniforms.cameraFar.value = camera.far;
   uniforms.cameraProjectionMatrix.value.copy(camera.projectionMatrix);
   uniforms.cameraInverseProjectionMatrix.value.copy(camera.projectionMatrixInverse);
+  aoRange.update(aoRangeSettings, modelBox, camera, modelRadius);
 }
 
+const tabs = ['optimize', 'load', 'lighting', 'materials', 'scene', 'animation', 'export'];
 function selectTab(tab) {
-  for (const name of ['optimize', 'lighting', 'materials', 'scene']) {
+  for (const name of tabs) {
     const selected = name === tab;
     $(name + 'Tab').setAttribute('aria-selected', String(selected));
     $(name + 'Tab').tabIndex = selected ? 0 : -1;
     $(name + 'Panel').hidden = !selected;
   }
 }
-const tabs = ['optimize', 'lighting', 'materials', 'scene'];
 for (const name of tabs) {
   $(name + 'Tab').addEventListener('click', () => selectTab(name));
   $(name + 'Tab').addEventListener('keydown', (event) => {
@@ -185,6 +197,15 @@ function updateLighting() {
     }
   }
   previewLight.configure(readLighting().lighting);
+  for (const key of Object.keys(dofDefaults)) {
+    dofSettings[key] = typeof dofDefaults[key] === 'boolean' ? $(key).checked : Number($(key).value);
+    if ($(key + 'Val')) $(key + 'Val').textContent = Number($(key).value).toFixed(key === 'dofMaxBlur' ? 0 : 2);
+  }
+  $('dofFocusDistance').disabled = dofSettings.dofAutoFocus;
+  for (const [key, value] of Object.entries(aoRangeDefaults)) {
+    aoRangeSettings[key] = typeof value === 'boolean' ? $(key).checked : Number($(key).value);
+    if ($(key + 'Val')) $(key + 'Val').textContent = Number($(key).value).toFixed(key === 'aoFalloff' ? 0 : 2);
+  }
 }
 for (const id of ['hdrRotation', 'exposure', 'aoStrength', 'aoRadius', 'aoBias', 'aoDistance']) {
   $(id).addEventListener('input', updateLighting);
@@ -193,6 +214,12 @@ $('aoQuality').addEventListener('change', resizePostprocessing);
 $('aaMode').addEventListener('change', updateAntiAliasing);
 for (const [id, value] of Object.entries(shadowDefaults)) {
   $(id).addEventListener(typeof value === 'boolean' || id === 'shadowMapSize' ? 'change' : 'input', updateLighting);
+}
+for (const [id, value] of Object.entries(dofDefaults)) {
+  $(id).addEventListener(typeof value === 'boolean' ? 'change' : 'input', updateLighting);
+}
+for (const [id, value] of Object.entries(aoRangeDefaults)) {
+  $(id).addEventListener(typeof value === 'boolean' ? 'change' : 'input', updateLighting);
 }
 for (const option of $('shadowMapSize').options) option.disabled = Number(option.value) > renderer.capabilities.maxTextureSize;
 $('shadowMapSize').value = Math.min(shadowDefaults.shadowMapSize, renderer.capabilities.maxTextureSize);
@@ -203,6 +230,12 @@ $('resetLighting').addEventListener('click', () => {
   $('ssaoEnabled').checked = false;
   $('aaMode').value = defaultAaMode;
   for (const [id, value] of Object.entries(shadowDefaults)) {
+    if (typeof value === 'boolean') $(id).checked = value; else $(id).value = value;
+  }
+  for (const [id, value] of Object.entries(dofDefaults)) {
+    if (typeof value === 'boolean') $(id).checked = value; else $(id).value = value;
+  }
+  for (const [id, value] of Object.entries(aoRangeDefaults)) {
     if (typeof value === 'boolean') $(id).checked = value; else $(id).value = value;
   }
   updateAntiAliasing();
@@ -222,27 +255,28 @@ function readLighting() {
   }
   return validateLighting({ version: 1, lighting });
 }
+function applyLighting(saved) {
+  const { lighting } = validateLighting(saved);
+  for (const [key, value] of Object.entries(lighting)) {
+    if (typeof value === 'boolean') $(key).checked = value; else $(key).value = value;
+  }
+  const selected = $('aaMode').selectedOptions[0];
+  if (selected.disabled) {
+    $('aaHint').textContent = `Saved ${selected.textContent} is unsupported on this GPU; using FXAA.`;
+    $('aaMode').value = 'fxaa';
+  }
+  if ($('shadowMapSize').selectedOptions[0].disabled) {
+    $('shadowMapSize').value = Math.min(shadowDefaults.shadowMapSize, renderer.capabilities.maxTextureSize);
+    $('shadowHint').textContent = 'Saved shadow resolution is unsupported on this GPU; using ' + $('shadowMapSize').value + '.';
+  }
+  updateLighting();
+  updateAntiAliasing();
+  resizePostprocessing();
+}
 async function loadLighting() {
   try {
     const saved = await settingsRequest('lighting');
-    if (saved.lighting !== null) {
-      const { lighting } = validateLighting(saved);
-      for (const [key, value] of Object.entries(lighting)) {
-        if (typeof value === 'boolean') $(key).checked = value; else $(key).value = value;
-      }
-      const selected = $('aaMode').selectedOptions[0];
-      if (selected.disabled) {
-        $('aaHint').textContent = `Saved ${selected.textContent} is unsupported on this GPU; using FXAA.`;
-        $('aaMode').value = 'fxaa';
-      }
-      if ($('shadowMapSize').selectedOptions[0].disabled) {
-        $('shadowMapSize').value = Math.min(shadowDefaults.shadowMapSize, renderer.capabilities.maxTextureSize);
-        $('shadowHint').textContent = 'Saved shadow resolution is unsupported on this GPU; using ' + $('shadowMapSize').value + '.';
-      }
-      updateLighting();
-      updateAntiAliasing();
-      resizePostprocessing();
-    }
+    if (saved.lighting !== null) applyLighting(saved);
     $('saveLighting').disabled = false;
     lightingStatus(saved.lighting === null ? 'No saved lighting yet.' : 'Saved lighting loaded.');
   } catch (error) { lightingStatus('Lighting load failed: ' + error.message, true); }
@@ -256,17 +290,17 @@ $('saveLighting').addEventListener('click', async () => {
   finally { $('saveLighting').disabled = false; }
 });
 
-const uniforms = { uExplode: { value: 0 } };
+const uniforms = { uExplode: { value: 0 }, uExplodeMask: { value: new THREE.Vector3(1, 0, 1) } };
 const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0, roughness: 0.5 });
 material.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, uniforms);
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', `#include <common>
 attribute vec4 _basecolor; attribute vec4 _pbr; attribute vec3 _explode;
-uniform float uExplode; varying vec3 vBase; varying vec3 vPbr;`)
+uniform float uExplode; uniform vec3 uExplodeMask; varying vec3 vBase; varying vec3 vPbr;`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>
 vBase = pow(_basecolor.rgb, vec3(2.2)); vPbr = _pbr.xyz;
-transformed += _explode * uExplode;`);
+transformed += _explode * uExplodeMask * uExplode;`);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vBase; varying vec3 vPbr;')
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vBase;')
@@ -278,8 +312,8 @@ const glassMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', metalne
 glassMaterial.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, uniforms);
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec3 _explode; uniform float uExplode;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += _explode * uExplode;');
+    .replace('#include <common>', '#include <common>\nattribute vec3 _explode; uniform float uExplode; uniform vec3 uExplodeMask;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += _explode * uExplodeMask * uExplode;');
 };
 enableHdrRotation(material);
 enableHdrRotation(glassMaterial);
@@ -289,31 +323,50 @@ scene.add(root);
 const modelBox = new THREE.Box3();
 const previewLight = createPreviewLight(renderer, scene, root);
 const scenePreview = createScenePreview(scene, enableHdrRotation, log, previewLight.invalidate,
-  { camera, controls, getModelBounds: (refresh = false) => {
-    if (refresh) modelBox.setFromObject(root);
+  { camera, controls, bindBackdrop: previewLight.bindBackdrop, onCameraEdit: () => animation.cancel(), getModelBounds: (refresh = false) => {
+    if (refresh) modelBox.copy(animation.model.getBounds());
     return modelBox;
   } });
-scenePreview.ready.then(() => previewLight.bindBackdrop(scenePreview.backdrop));
 const roughnessBreakup = createRoughnessBreakup(scenePreview.uniforms.uBreakupMap, scenePreview.uniforms.uBreakupReady);
 let roughnessBreakupSettings = { ...roughnessBreakupDefaults };
-let mixer = null;
+let mixer = null, loadedModelName = '';
+const outlinerRows = new Map();
+const animation = createAnimationPreview(root, uniforms, {
+  controls, capture: scenePreview.captureCamera, apply: scenePreview.setCamera,
+}, {
+  log,
+  pauseClips(paused) { if (mixer) mixer.timeScale = paused ? 0 : 1; },
+  visibilityChanged() { for (const [object, row] of outlinerRows) row.classList.toggle('off', !animation.model.isVisible(object)); },
+  boundsChanged() {
+    modelBox.copy(animation.model.getBounds());
+    if (!modelBox.isEmpty()) {
+      modelRadius = modelBox.getBoundingSphere(new THREE.Sphere()).radius || 1;
+      previewLight.setModelBounds(modelBox);
+    } else previewLight.invalidate();
+    scenePreview.modelChanged();
+  },
+});
 let palette = createDefaultLibrary(getMaterialFinish);
 let activeBindings = {};
 const clock = new THREE.Clock();
 // debug handle for the console
 window.__preview = { scene, root, camera, renderer, uniforms, controls, backdrop: scenePreview,
   roughnessBreakup,
-  lighting: { hdrRotation, key: previewLight, get ssao() { return ssao; }, get composer() { return composer; }, get fxaa() { return fxaa; } } };
+  animation,
+  lighting: { hdrRotation, key: previewLight, get ssao() { return ssao; }, get dof() { return dof; }, get composer() { return composer; }, get fxaa() { return fxaa; } } };
 
 (function loop() {
   requestAnimationFrame(loop);
   controls.update();
   if (mixer) mixer.update(clock.getDelta()); else clock.getDelta();
+  animation.frame(performance.now());
   if (!composer) createPostprocessing();
   scenePreview.updateClipping(camera, modelRadius);
-  previewLight.frame(!!mixer, $('wire').checked || uniforms.uExplode.value !== 0);
+  previewLight.frame(!!mixer && mixer.timeScale !== 0, $('wire').checked || uniforms.uExplode.value !== 0);
   ssao.enabled = $('ssaoEnabled').checked && !$('wire').checked && uniforms.uExplode.value === 0 && Number($('aoStrength').value) > 0;
   if (ssao.enabled) updateSsao();
+  dof.update(dofSettings, modelRadius, controls.target, renderer.getPixelRatio());
+  if ($('wire').checked || uniforms.uExplode.value !== 0) dof.enabled = false;
   composer.render();
 })();
 addEventListener('resize', () => {
@@ -333,10 +386,12 @@ function setWireframe(on) {
   previewLight.invalidate();
 }
 
-function showGlb(buffer) {
+async function showGlb(buffer, modelName = srcFile.name, prepare = null) {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  loader.parse(buffer.slice(0), '', (gltf) => {
+  const gltf = await loader.parseAsync(buffer.slice(0), '');
+  if (prepare) prepare(gltf);
+    previewLight.clearModel();
     root.clear();
     mixer = null;
     gltf.scene.traverse((o) => {
@@ -347,7 +402,10 @@ function showGlb(buffer) {
       }
       for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
         enableHdrRotation(mat);
-        if (mat.userData.paletteGroup) roughnessBreakup.enable(mat);
+        if (mat.userData.paletteGroup) {
+          roughnessBreakup.enable(mat, mat.userData.useGlobalRoughness
+            ?? palette.find((entry) => entry.name === mat.userData.paletteGroup)?.useGlobalRoughness !== false);
+        }
       }
       o.frustumCulled = false;
     });
@@ -355,10 +413,6 @@ function showGlb(buffer) {
     buildPalette();
     setWireframe($('wire').checked);
     buildOutliner(gltf.scene);
-    // explode preview only applies to viewer-format files that carry _EXPLODE
-    let hasExplode = false;
-    gltf.scene.traverse((o) => { if (o.isMesh && o.geometry.attributes._explode) hasExplode = true; });
-    $('explode').closest('.row').style.display = hasExplode ? '' : 'none';
     if (gltf.animations && gltf.animations.length) {
       mixer = new THREE.AnimationMixer(gltf.scene);
       for (const clip of gltf.animations) mixer.clipAction(clip).play();
@@ -369,29 +423,32 @@ function showGlb(buffer) {
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     modelRadius = sphere.radius > 0 ? sphere.radius : 1;
     previewLight.setModelBounds(box);
+    animation.setModel(gltf.scene, modelName);
     scenePreview.updateClipping(camera, modelRadius);
-  }, (err) => log('Preview failed: ' + err.message));
+    loadedModelName = modelName;
+    $('exportProject').disabled = false;
+    $('projectName').value = modelName.replace(/\.(glb|fbx|obj)$/i, '').slice(0, 80);
+    $('exportStatus').textContent = 'Ready to export the current model and look.';
 }
 
 // ---------- outliner: collapsible scene hierarchy, click a name to hide/show ----------
 function buildOutliner(sceneRoot) {
   const tree = $('tree');
+  outlinerRows.clear();
   tree.innerHTML = '';
-  let rows = 0;
   const build = (obj, parentEl, depth) => {
-    if (rows++ > 2000) return;
     const kids = obj.children.filter((c) => c.isMesh || c.isGroup || c.isObject3D);
     const row = document.createElement('div');
-    row.className = 'orow';
+    row.className = 'orow' + (animation.model.isVisible(obj) ? '' : ' off');
     row.style.paddingLeft = depth * 14 + 'px';
     const caret = document.createElement('button');
     caret.type = 'button';
     caret.className = 'caret' + (kids.length ? '' : ' empty');
-    caret.textContent = kids.length ? '▾' : '·';
+    caret.textContent = kids.length ? '▸' : '·';
     caret.disabled = !kids.length;
     if (kids.length) {
-      caret.setAttribute('aria-label', 'Collapse ' + (obj.name || 'group'));
-      caret.setAttribute('aria-expanded', 'true');
+      caret.setAttribute('aria-label', 'Expand ' + (obj.name || 'group'));
+      caret.setAttribute('aria-expanded', 'false');
     }
     const name = document.createElement('span');
     name.className = 'oname' + (obj.isMesh ? ' mesh' : '');
@@ -399,22 +456,27 @@ function buildOutliner(sceneRoot) {
     name.textContent = (obj.isMesh ? '◆ ' : '▢ ') + (obj.name || (obj.isMesh ? 'mesh' : 'group')) + tris;
     row.append(caret, name);
     parentEl.appendChild(row);
+    outlinerRows.set(obj, row);
     const kidBox = document.createElement('div');
+    kidBox.hidden = true;
     parentEl.appendChild(kidBox);
-    caret.addEventListener('click', () => {
-      if (!kids.length) return;
-      const open = kidBox.style.display !== 'none';
-      kidBox.style.display = open ? 'none' : '';
-      caret.textContent = open ? '▸' : '▾';
-      caret.setAttribute('aria-expanded', String(!open));
-      caret.setAttribute('aria-label', (open ? 'Expand ' : 'Collapse ') + (obj.name || 'group'));
-    });
+    let populated = false;
+    const setOpen = (open) => {
+      if (open && !populated) {
+        for (const child of kids) build(child, kidBox, depth + 1);
+        populated = true;
+      }
+      kidBox.hidden = !open;
+      caret.textContent = open ? '▾' : '▸';
+      caret.setAttribute('aria-expanded', String(open));
+      caret.setAttribute('aria-label', (open ? 'Collapse ' : 'Expand ') + (obj.name || 'group'));
+    };
+    caret.addEventListener('click', () => { if (kids.length) setOpen(kidBox.hidden); });
     name.addEventListener('click', () => {
-      obj.visible = !obj.visible;
-      row.classList.toggle('off', !obj.visible);
+      animation.toggleVisibility(obj);
       previewLight.invalidate();
     });
-    for (const k of kids) build(k, kidBox, depth + 1);
+    if (kids.length && depth === 0) setOpen(true);
   };
   for (const child of sceneRoot.children) build(child, tree, 0);
   if (!sceneRoot.children.length) build(sceneRoot, tree, 0);
@@ -477,7 +539,8 @@ addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('dropHint
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
   e.preventDefault(); depth = 0; $('dropHint').hidden = true;
-  takeFiles(e.dataTransfer.files);
+  if ($('loadTab').getAttribute('aria-selected') === 'true') loadExistingGlb(e.dataTransfer.files);
+  else takeFiles(e.dataTransfer.files);
 });
 
 // ---------- options ----------
@@ -486,16 +549,12 @@ $('errmm').addEventListener('input', () => ($('errmmVal').textContent = (+$('err
 $('normalAngle').addEventListener('input', () => ($('normalAngleVal').textContent = $('normalAngle').value + '°'));
 $('normals').addEventListener('change', () => ($('normalAngleRow').style.display = $('normals').value === 'keep' ? 'none' : ''));
 $('wire').addEventListener('change', () => setWireframe($('wire').checked));
-$('explode').addEventListener('input', () => {
-  uniforms.uExplode.value = +$('explode').value;
-  $('explodeVal').textContent = (+$('explode').value).toFixed(2);
-});
 
 // ---------- run ----------
 const logEl = $('log');
 function log(text) { logEl.textContent += text + '\n'; logEl.scrollTop = logEl.scrollHeight; }
 updateLighting();
-loadLighting();
+const lightingReady = loadLighting();
 const fmtM = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + ' M' : n.toLocaleString();
 let worker = null, lastGlb = null, lastBin = null, resultKind = null, canRepack = false, wasRepack = false, baseName = 'model';
 
@@ -509,6 +568,7 @@ $('run').addEventListener('click', async () => {
     return;
   }
   busy = true;
+  $('exportProject').disabled = true;
   $('cancel').hidden = false;
   $('run').disabled = true;
   $('results').hidden = true;
@@ -554,7 +614,7 @@ function currentOpts() {
   };
 }
 
-function onWorkerMessage(e) {
+async function onWorkerMessage(e) {
   const m = e.data;
   if (m.type === 'progress') {
     $('stage').textContent = m.stage;
@@ -568,7 +628,6 @@ function onWorkerMessage(e) {
     $('run').disabled = false;
     $('rerun').disabled = !canRepack;
   } else if (m.type === 'done') {
-    busy = false;
     $('cancel').hidden = true;
     lastBin = m.piecesBin;
     resultKind = srcKind;
@@ -578,6 +637,7 @@ function onWorkerMessage(e) {
     } catch (error) {
       $('stage').textContent = 'Material assignment failed: ' + error.message;
       materialStatus(error.message, true);
+      busy = false;
       $('run').disabled = false;
       return;
     }
@@ -593,9 +653,13 @@ function onWorkerMessage(e) {
     $('dlBin').style.display = lastBin ? '' : 'none';
     renderDetail(m.info);
     $('results').hidden = false;
-    $('run').disabled = false;
-    $('rerun').disabled = !canRepack;
-    showGlb(lastGlb);
+    try { await showGlb(lastGlb); }
+    catch (error) {
+      $('stage').textContent = 'Preview failed: ' + error.message;
+      log($('stage').textContent); $('exportProject').disabled = true;
+    } finally {
+      busy = false; $('run').disabled = false; $('rerun').disabled = !canRepack;
+    }
     wasRepack = false;
   }
 }
@@ -606,6 +670,7 @@ $('rerun').addEventListener('click', () => {
   $('rerun').disabled = true;
   $('run').disabled = true;
   busy = true;
+  $('exportProject').disabled = true;
   $('cancel').hidden = false;
   wasRepack = true;
   worker.postMessage({ cmd: 'repack', opts: currentOpts() });
@@ -643,7 +708,7 @@ function renderDetail(info) {
 }
 
 function configurePaletteMaterial(material, entry) {
-  roughnessBreakup.enable(material);
+  roughnessBreakup.enable(material, entry.useGlobalRoughness !== false);
   const transparent = entry.opacity < 1;
   const transmissionChanged = (material.transmission > 0) !== (entry.transmission > 0);
   const clearcoatChanged = (material.clearcoat > 0) !== (entry.clearcoat > 0);
@@ -798,6 +863,19 @@ function buildPalette() {
       row.append(text, value, input);
       group.append(row);
     }
+    const participation = document.createElement('label');
+    participation.className = 'row';
+    const useGlobalRoughness = document.createElement('input');
+    useGlobalRoughness.type = 'checkbox';
+    useGlobalRoughness.checked = entry.useGlobalRoughness !== false;
+    useGlobalRoughness.setAttribute('aria-label', `${entry.name} Use global roughness`);
+    useGlobalRoughness.addEventListener('change', () => {
+      entry.useGlobalRoughness = useGlobalRoughness.checked;
+      updatePaletteMaterial(entry);
+      materialStatus('Unsaved material changes. Save all materials to keep the roughness choice.');
+    });
+    participation.append(document.createTextNode('Use global roughness'), useGlobalRoughness);
+    group.append(participation);
     const assignment = document.createElement('label');
     assignment.className = 'row';
     assignment.append(document.createTextNode('Apply to Group name'));
@@ -856,10 +934,7 @@ $('saveMaterials').addEventListener('click', async () => {
   try {
     if (!$('roughnessBreakupScale').reportValidity()) throw new Error('Texture scale must be between 0.05 and 50.');
     const library = validateMaterialLibrary({ version: 1, materials: palette, roughnessBreakup: roughnessBreakupSettings });
-    const response = await fetch('./api/materials', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(library),
-    });
-    if (!response.ok) throw new Error((await response.json()).error || `Save failed (${response.status}).`);
+    await settingsRequest('materials', library);
     materialStatus('Saved all materials to materials.json. They will load next time the app starts.');
   } catch (error) { materialStatus('Save failed: ' + error.message, true); }
   finally { $('saveMaterials').disabled = false; }
@@ -868,9 +943,7 @@ $('saveMaterials').addEventListener('click', async () => {
 buildPalette();
 const libraryLoad = (async () => {
   try {
-    const response = await fetch('./api/materials');
-    if (!response.ok) throw new Error(`Load failed (${response.status}). Run the standalone app to save and load materials.`);
-    const library = await response.json();
+    const library = await settingsRequest('materials');
     if (library.materials !== null) {
       const validated = validateMaterialLibrary(library);
       palette = validated.materials;
@@ -903,3 +976,188 @@ $('dlGlb').addEventListener('click', () => {
   }
 });
 $('dlBin').addEventListener('click', () => lastBin && download(lastBin, baseName + '-web.pieces.bin'));
+
+export const ready = Promise.all([environmentReady, lightingReady, libraryLoad, scenePreview.ready, animation.ready]);
+
+async function loadExistingGlb(files) {
+  const status = $('loadStatus');
+  if (busy) { status.textContent = 'Wait for the current operation to finish.'; return; }
+  if (files.length !== 1 || !/\.(glb|zip)$/i.test(files[0].name)) {
+    status.textContent = 'Choose exactly one project .zip or .glb file.'; status.classList.add('error'); return;
+  }
+  busy = true;
+  status.classList.remove('error'); status.textContent = 'Loading model or project without optimization...';
+  $('pickGlb').disabled = $('run').disabled = $('exportProject').disabled = true;
+  try {
+    await ready;
+    const file = files[0], bytes = await file.arrayBuffer();
+    if (/\.zip$/i.test(file.name)) {
+      await loadProjectArchive(new Uint8Array(bytes));
+      const count = animation.views.models[0].views.length;
+      status.textContent = `${file.name} reopened with ${count} saved views, current pose, camera, materials, lighting, scene looks and assets. Export a new ZIP to keep further edits.`;
+      return;
+    }
+    await showGlb(bytes, file.name, (gltf) => {
+      const entries = new Map(palette.map((entry) => [entry.name, { ...entry }]));
+      gltf.scene.traverse((object) => {
+        if (!object.isMesh) return;
+        for (const mat of Array.isArray(object.material) ? object.material : [object.material]) {
+          const name = mat.userData.paletteGroup;
+          if (!name) continue;
+          entries.set(name, { ...newLibraryMaterial(name), ...entries.get(name), color: '#' + mat.color.getHexString(),
+            roughness: mat.roughness, metalness: mat.metalness, opacity: mat.opacity,
+            transmission: mat.transmission || 0, clearcoat: mat.clearcoat || 0,
+            useGlobalRoughness: mat.userData.useGlobalRoughness ?? entries.get(name)?.useGlobalRoughness ?? true });
+        }
+      });
+      palette = validateMaterialLibrary({ version: 1, materials: [...entries.values()], roughnessBreakup: roughnessBreakupSettings }).materials;
+    });
+    srcFile = file; srcKind = resultKind = 'glb'; baseName = file.name.replace(/\.glb$/i, '');
+    mtlFile = null; textureFiles = [];
+    $('format').value = 'portable';
+    $('format').querySelector('[value="viewer"]').disabled = true;
+    lastGlb = bytes; lastBin = null; activeBindings = {}; canRepack = false;
+    if (worker) { worker.terminate(); worker = null; }
+    $('results').hidden = true; $('rerun').disabled = true;
+    $('drop').querySelector('strong').textContent = file.name;
+    $('drop').querySelector('span').textContent = 'Loaded directly. Optimize only if you want to process it again.';
+    status.textContent = `${file.name} loaded (${(bytes.byteLength / 1e6).toFixed(2)} MB). Geometry was not changed.`;
+  } catch (error) {
+    status.textContent = 'Load failed: ' + error.message;
+    status.classList.add('error'); log(status.textContent);
+  } finally {
+    busy = false; $('pickGlb').disabled = false; $('run').disabled = !srcFile;
+    $('exportProject').disabled = !animation.model.loaded;
+  }
+}
+$('pickGlb').addEventListener('click', () => $('loadFile').click());
+$('loadFile').addEventListener('change', (event) => {
+  const files = Array.from(event.target.files); event.target.value = '';
+  if (files.length) loadExistingGlb(files);
+});
+
+$('exportProject').addEventListener('click', async () => {
+  const status = $('exportStatus');
+  $('exportProject').disabled = true;
+  status.classList.remove('error'); status.textContent = 'Packaging current model, settings and viewer...';
+  try {
+    if (busy || !lastGlb || !animation.model.loaded) throw new Error('Wait until a model has finished loading.');
+    if (!$('roughnessBreakupScale').reportValidity()) throw new Error('Texture scale must be between 0.05 and 50.');
+    await ready;
+    const look = captureEditorLook();
+    const snapshot = {
+      format: 'layerzero-viewer-project', version: 1, name: look.name.trim(),
+      model: { name: loadedModelName, file: 'model.glb', pieces: lastBin ? 'model.pieces.bin' : null },
+      assets: projectAssets, lighting: look.lighting, materials: look.materials, scene: look.scene,
+      animation: { current: look.current, views: animation.views },
+      preview: { wireframe: look.wireframe },
+    };
+    const model = lastBin ? lastGlb : paletteGlb(lastGlb, palette, activeBindings, resultKind === 'fbx');
+    const assets = Object.fromEntries(Object.keys(projectAssets).map((key) => [key,
+      getPreviewAssetBytes({ environment: 'light.hdr', backdrop: 'psych.fbx', breakup: 'breakup.jpg' }[key])]));
+    const response = await fetch('./api/runtime');
+    if (!response.ok) throw new Error(`Viewer runtime list could not be loaded (${response.status}).`);
+    const paths = await response.json(), runtime = {};
+    await Promise.all(paths.map(async (path) => {
+      const file = await fetch('./' + path);
+      if (!file.ok) throw new Error(`Viewer file could not be loaded: ${path} (${file.status}).`);
+      runtime[path] = new Uint8Array(await file.arrayBuffer());
+    }));
+    const zip = buildProjectZip(snapshot, new Uint8Array(model), assets, runtime, lastBin ? new Uint8Array(lastBin) : null);
+    download(zip, (snapshot.name.replace(/[^a-zA-Z0-9_-]+/g, '-') || 'viewer-project') + '.zip');
+    status.textContent = `Project ZIP downloaded (${(zip.byteLength / 1e6).toFixed(1)} MB). Extract it into the website and configure viewer/projects.json.`;
+  } catch (error) {
+    status.textContent = 'Export failed: ' + error.message; status.classList.add('error'); log(status.textContent);
+  } finally { $('exportProject').disabled = !animation.model.loaded; }
+});
+
+function captureEditorLook() {
+  return {
+    lighting: readLighting(),
+    materials: { version: 1, materials: structuredClone(palette), roughnessBreakup: { ...roughnessBreakupSettings } },
+    scene: { current: scenePreview.settings, looks: scenePreview.presets },
+    views: animation.viewDocument,
+    current: animation.model.loaded ? { pose: animation.model.pose, hidden: animation.model.hidden() } : null,
+    wireframe: $('wire').checked, name: $('projectName').value,
+  };
+}
+function applyEditorLook(look) {
+  const library = validateMaterialLibrary(look.materials);
+  palette = library.materials; roughnessBreakupSettings = library.roughnessBreakup;
+  refreshRoughnessBreakup(); buildPalette();
+  applyLighting(look.lighting);
+  scenePreview.setPresets(look.scene.looks);
+  scenePreview.applySettings(look.scene.current);
+  animation.setViews(look.views);
+  $('wire').checked = look.wireframe; setWireframe(look.wireframe);
+  $('projectName').value = look.name;
+}
+async function reloadProjectAssets(sources) {
+  const previous = getPreviewAssetSources();
+  setPreviewAssetSources(sources);
+  try { await loadEnvironment(true); await scenePreview.reloadAssets(); }
+  finally { setPreviewAssetSources(previous); }
+}
+async function loadProjectArchive(bytes) {
+  const archive = readProjectZip(bytes);
+  const previous = {
+    look: captureEditorLook(), assets: snapshotPreviewAssets(), name: loadedModelName,
+    renderedModel: lastGlb && animation.model.loaded
+      ? lastBin ? lastGlb : paletteGlb(lastGlb, palette, activeBindings, resultKind === 'fbx') : null,
+    metadata: { srcFile, srcKind, resultKind, baseName, lastGlb, lastBin, activeBindings, canRepack },
+  };
+  try {
+    const sources = Object.fromEntries(Object.entries(projectAssets).map(([key, path]) => [path.split('/').pop(), archive.assets[key]]));
+    await reloadProjectAssets(sources);
+    await openProject(archive.project, archive.model, archive.pieces);
+  } catch (error) {
+    try {
+      await reloadProjectAssets(previous.assets);
+      applyEditorLook(previous.look);
+      if (previous.renderedModel) {
+        await showGlb(previous.renderedModel, previous.name);
+        animation.applyState(previous.look.current);
+      } else {
+        previewLight.clearModel(); root.clear(); mixer = null;
+        animation.setModel(new THREE.Group(), '');
+        outlinerRows.clear(); $('tree').replaceChildren(); $('outliner').hidden = true;
+      }
+      scenePreview.applySettings(previous.look.scene.current);
+      $('projectName').value = previous.look.name;
+      loadedModelName = previous.name;
+      ({ srcFile, srcKind, resultKind, baseName, lastGlb, lastBin, activeBindings, canRepack } = previous.metadata);
+    } catch (restoreError) {
+      previewLight.clearModel(); root.clear(); mixer = null;
+      animation.setModel(new THREE.Group(), '');
+      lastGlb = lastBin = null; $('outliner').hidden = true;
+      $('exportProject').disabled = true;
+      throw new Error(`${error.message} Previous project could not be fully restored: ${restoreError.message}`);
+    }
+    throw error;
+  }
+  if (worker) { worker.terminate(); worker = null; }
+  canRepack = false; mtlFile = null; textureFiles = [];
+  $('format').value = 'portable'; $('format').querySelector('[value="viewer"]').disabled = true;
+  $('results').hidden = true; $('rerun').disabled = true;
+  $('drop').querySelector('strong').textContent = archive.project.name;
+  $('drop').querySelector('span').textContent = 'Reopened project. Continue editing or export a new ZIP.';
+}
+export async function openProject(project, bytes, pieces = null) {
+  await ready;
+  const views = validateAnimationViews({ version: 1, models: [
+    ...animation.viewDocument.models.filter((model) => model.name.toLowerCase() !== project.model.name.toLowerCase()),
+    ...project.animation.views.models,
+  ] });
+  applyEditorLook({ lighting: project.lighting, materials: project.materials, scene: project.scene,
+    views, wireframe: project.preview.wireframe, name: project.name });
+  srcFile = new File([bytes], project.model.name.replace(/\.(fbx|obj)$/i, '.glb')); srcKind = resultKind = 'glb';
+  lastGlb = bytes; lastBin = pieces; activeBindings = {}; baseName = project.name;
+  await showGlb(bytes, project.model.name);
+  applyLibraryToPreview();
+  scenePreview.applySettings(project.scene.current);
+  animation.applyState(project.animation.current);
+  $('wire').checked = project.preview.wireframe; setWireframe(project.preview.wireframe);
+  $('projectName').value = project.name;
+}
+export function loadProjectView(index) { animation.loadView(index); }
+export function onProjectView(callback) { animation.onViewLoaded(callback); }

@@ -28,7 +28,8 @@ const MIME = {
 };
 const FILES = [
   'index.html', 'styles.css', 'main.js', 'fbx-import.js', 'group-materials.js', 'material-library.js', 'worker.js', 'pipeline.js',
-  'look-settings.js', 'scene-preview.js', 'soft-shadows.js', 'preview-assets.js', 'roughness-breakup.js', 'assets/psych.fbx', 'assets/breakup.jpg',
+  'look-settings.js', 'scene-preview.js', 'animation-model.js', 'animation-preview.js', 'soft-shadows.js', 'dof-preview.js', 'ao-preview.js', 'preview-assets.js', 'roughness-breakup.js',
+  'bootstrap.js', 'project-bundle.js', 'assets/psych.fbx', 'assets/breakup.jpg',
   'vendor/three.module.js', 'vendor/meshopt_encoder.js', 'vendor/meshopt_simplifier.js',
   'vendor/addons/controls/OrbitControls.js', 'vendor/addons/loaders/GLTFLoader.js',
   'vendor/addons/libs/meshopt_decoder.module.js', 'vendor/addons/loaders/RGBELoader.js', 'assets/light.hdr',
@@ -116,9 +117,20 @@ async function serveDocument(req, res, filePath, label, validate, empty) {
 function createAppServer(materialsPath = defaultMaterialsPath, assetsDirectory) {
   const directory = path.dirname(materialsPath);
   return http.createServer(async (req, res) => {
+    if (req.url === '/api/runtime') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(FILES.filter((name) => !name.startsWith('assets/'))));
+      return;
+    }
     if (req.url === '/api/materials') {
       const { validateMaterialLibrary } = await materialSchema;
       await serveDocument(req, res, materialsPath, 'Material library', validateMaterialLibrary, { version: 1, materials: null });
+      return;
+    }
+    if (req.url === '/api/views') {
+      const { validateAnimationViews } = await lookSchema;
+      await serveDocument(req, res, path.join(directory, 'animation-views.json'), 'Animation views', validateAnimationViews,
+        { version: 1, models: [] });
       return;
     }
     if (req.url === '/api/lighting' || req.url === '/api/scene') {
@@ -132,7 +144,7 @@ function createAppServer(materialsPath = defaultMaterialsPath, assetsDirectory) 
     let name = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
     if (!FILES.includes(name)) { res.writeHead(404); res.end('not found'); return; }
     try {
-      const { body, source } = name === 'assets/breakup.jpg' || name === 'assets/light.hdr'
+      const { body, source } = name === 'assets/breakup.jpg' || name === 'assets/light.hdr' || name === 'assets/psych.fbx'
         ? await previewAsset(name, assetsDirectory) : { body: getAsset(name) };
       res.writeHead(200, { 'Content-Type': MIME[name.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'no-store',
         ...(source ? { 'X-Preview-Asset-Source': source } : {}) });

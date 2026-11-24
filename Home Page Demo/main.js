@@ -1,3 +1,12 @@
+import { configureProjectViewers } from './viewer/project-loader.js';
+
+try { await configureProjectViewers(document, location.href); }
+catch (error) {
+  const notice = document.createElement('p');
+  notice.setAttribute('role', 'alert'); notice.textContent = error.message;
+  document.body.prepend(notice); console.error(error);
+}
+
 // LayerZero home, Route 3 — light interactions only (no scroll choreography yet)
 (() => {
   // Tablet / mobile menu.
@@ -972,7 +981,7 @@
       b.style.setProperty('--p', i !== p.index ? 0 : still ? 1 : Math.min(1, p.elapsed / DWELL_MS).toFixed(4));
     });
     const post = (p) => {
-      if (p.ready) p.frame.contentWindow.postMessage({ source: 'lz-page', cmd: 'view', index: p.index }, location.origin);
+      if (p.ready && p.buttons.length) p.frame.contentWindow.postMessage({ source: 'lz-page', cmd: 'view', index: p.index }, location.origin);
     };
     const select = (p, i) => { p.index = i; p.elapsed = 0; paint(p); post(p); };
     const fail = (p) => {
@@ -986,7 +995,7 @@
 
     // Timer: one rAF loop, running only while some loaded product is on screen.
     let raf = 0, last = 0;
-    const running = (p) => p.ready && p.visible && !p.hovering && !document.hidden && !still;
+    const running = (p) => p.ready && p.visible && p.buttons.length > 1 && !p.hovering && !document.hidden && !still;
     const tick = (now) => {
       const dt = Math.min(100, now - last); // no leap after a stalled frame
       last = now;

@@ -31,7 +31,9 @@ test('saved materials, group rules and shared roughness breakup reload on a diff
     assert.equal((await (await fetch(app.url)).json()).materials, null);
     const document = { version: 1, materials: createDefaultLibrary(getMaterialFinish),
       roughnessBreakup: { enabled: true, blend: 0.63, scale: 2.5 } };
-    Object.assign(document.materials.find((entry) => entry.name === 'Glass'), { color: '#123456', roughness: 0.27, groupName: 'Window_2' });
+    Object.assign(document.materials.find((entry) => entry.name === 'Glass'), {
+      color: '#123456', roughness: 0.27, groupName: 'Window_2', useGlobalRoughness: false,
+    });
     assert.equal((await put(app, document)).status, 200);
     const previousPort = app.origin;
     const previousServer = app.server;

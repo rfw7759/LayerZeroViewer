@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from './vendor/three.module.js';
 import { shadowDefaults } from './look-settings.js';
 
 // The original viewer's blocker search and distance-dependent penumbra, on a separate shadow layer.
@@ -73,6 +73,7 @@ export function createPreviewLight(renderer, scene, root) {
   const bounds = new THREE.Box3(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
   const center = new THREE.Vector3(), corner = new THREE.Vector3(), sphere = new THREE.Sphere();
   const layers = [];
+  const opacityCasters = new WeakMap();
   let settings = { ...shadowDefaults }, radius = 1, backdrop = null, fitDirty = true, suspended = false;
 
   function invalidate() { renderer.shadowMap.needsUpdate = true; }
@@ -114,12 +115,45 @@ export function createPreviewLight(renderer, scene, root) {
     fitDirty = false;
     invalidate();
   }
+  function releaseCaster(object) {
+    const entry = opacityCasters.get(object);
+    if (!entry) return;
+    object.geometry.removeEventListener('dispose', entry.dispose);
+    object.customDepthMaterial = entry.previousDepth;
+    object.onBeforeShadow = entry.beforeShadow;
+    entry.depth.dispose();
+    opacityCasters.delete(object);
+  }
   function syncCasters() {
     root.traverse((object) => {
       if (!object.isMesh) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
-      object.castShadow = materials.some((material) => !material.transparent && !(material.transmission > 0));
-      object.receiveShadow = object.castShadow;
+      for (const material of materials) material.shadowSide = THREE.DoubleSide;
+      if (!opacityCasters.has(object)) {
+        const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaHash: true });
+        depth.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#if DEPTH_PACKING == 3200\n\tuniform float opacity;\n#endif', 'uniform float opacity;')
+            .replace('vec4 diffuseColor = vec4( 1.0 );', 'vec4 diffuseColor = vec4( 1.0, 1.0, 1.0, opacity );');
+        };
+        depth.customProgramCacheKey = () => 'preview-opacity-shadows-v1';
+        const previousDepth = object.customDepthMaterial;
+        object.customDepthMaterial = depth;
+        const beforeShadow = object.onBeforeShadow;
+        object.onBeforeShadow = function (renderer, object, camera, shadowCamera, geometry, depthMaterial, group) {
+          beforeShadow.call(this, renderer, object, camera, shadowCamera, geometry, depthMaterial, group);
+          const source = Array.isArray(this.material) ? this.material[group.materialIndex] : this.material;
+          if (depthMaterial.opacity !== source.opacity) {
+            depthMaterial.opacity = source.opacity;
+            depthMaterial.needsUpdate = true;
+          }
+        };
+        const dispose = () => releaseCaster(object);
+        object.geometry.addEventListener('dispose', dispose);
+        opacityCasters.set(object, { depth, previousDepth, beforeShadow, dispose });
+      }
     });
     invalidate();
   }
@@ -144,6 +178,8 @@ export function createPreviewLight(renderer, scene, root) {
     invalidate();
   }
   function bindBackdrop(group) {
+    for (const layer of layers) layer.removeFromParent();
+    layers.length = 0;
     backdrop = group;
     const meshes = [];
     group.traverse((object) => { if (object.isMesh) meshes.push(object); });
@@ -160,6 +196,7 @@ export function createPreviewLight(renderer, scene, root) {
   }
   return {
     light, floor, uniforms, shadowMaterial, layers, configure, invalidate, syncCasters, setModelBounds, bindBackdrop,
+    clearModel() { root.traverse(releaseCaster); },
     frame(animated, suspend) {
       if (suspended !== suspend) { suspended = suspend; invalidate(); }
       const enabled = settings.keyEnabled && settings.shadowsEnabled && !suspended && settings.keyIntensity > 0;

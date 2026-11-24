@@ -4,9 +4,10 @@
     {
       "name": "PowerCoat",
       "groupName": "PowderCoated",
-      "color": "#000000",
-      "roughness": 0.13,
-      "metalness": 0.47,
+      "color": "#121212",
+      "useGlobalRoughness": true,
+      "roughness": 0.11,
+      "metalness": 0.72,
       "opacity": 1,
       "transmission": 0,
       "clearcoat": 0
@@ -14,9 +15,10 @@
     {
       "name": "Steel",
       "groupName": "Steel",
-      "color": "#9e9ea3",
-      "roughness": 0.4,
-      "metalness": 0.9,
+      "color": "#383838",
+      "useGlobalRoughness": true,
+      "roughness": 0.17,
+      "metalness": 0.78,
       "opacity": 1,
       "transmission": 0,
       "clearcoat": 0
@@ -24,8 +26,9 @@
     {
       "name": "Default",
       "groupName": "Default",
-      "color": "#aaaaaa",
-      "roughness": 0.5,
+      "color": "#9e9e9e",
+      "useGlobalRoughness": true,
+      "roughness": 0.42,
       "metalness": 0,
       "opacity": 1,
       "transmission": 0,
@@ -34,8 +37,9 @@
     {
       "name": "Black",
       "groupName": "Black",
-      "color": "#242424",
-      "roughness": 0.5,
+      "color": "#000000",
+      "useGlobalRoughness": true,
+      "roughness": 0.33,
       "metalness": 0,
       "opacity": 1,
       "transmission": 0,
@@ -44,7 +48,8 @@
     {
       "name": "White",
       "groupName": "White",
-      "color": "#eeeeee",
+      "color": "#ffffff",
+      "useGlobalRoughness": true,
       "roughness": 0.5,
       "metalness": 0,
       "opacity": 1,
@@ -55,6 +60,7 @@
       "name": "Blue",
       "groupName": "Blue",
       "color": "#2463cc",
+      "useGlobalRoughness": true,
       "roughness": 0.5,
       "metalness": 0,
       "opacity": 1,
@@ -65,6 +71,7 @@
       "name": "Yellow",
       "groupName": "Yellow",
       "color": "#e0b629",
+      "useGlobalRoughness": true,
       "roughness": 0.5,
       "metalness": 0,
       "opacity": 1,
@@ -74,9 +81,10 @@
     {
       "name": "Red",
       "groupName": "Red",
-      "color": "#3b3b3b",
-      "roughness": 0.22,
-      "metalness": 0,
+      "color": "#616161",
+      "useGlobalRoughness": true,
+      "roughness": 0.13,
+      "metalness": 1,
       "opacity": 1,
       "transmission": 0,
       "clearcoat": 0
@@ -84,8 +92,9 @@
     {
       "name": "Copper",
       "groupName": "Copper",
-      "color": "#c7876b",
-      "roughness": 0.32,
+      "color": "#616161",
+      "useGlobalRoughness": true,
+      "roughness": 0.1,
       "metalness": 1,
       "opacity": 1,
       "transmission": 0,
@@ -95,11 +104,17 @@
       "name": "Glass",
       "groupName": "Glass",
       "color": "#ffffff",
+      "useGlobalRoughness": false,
       "roughness": 0,
       "metalness": 0,
-      "opacity": 1,
+      "opacity": 0.59,
       "transmission": 1,
       "clearcoat": 0
     }
-  ]
+  ],
+  "roughnessBreakup": {
+    "enabled": true,
+    "blend": 0.15,
+    "scale": 2
+  }
 }

@@ -10,9 +10,11 @@ canvas { display:block; }
 #panel h1 { font-size:15px; margin:0 0 4px; }
 #panel h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:16px 0 6px; font-weight:600; }
 .sub { color:var(--muted); font-size:12px; margin:0 0 12px; }
-.tabs { display:flex; gap:6px; margin:10px 0 12px; }
-.tabs button { min-width:0; padding:7px 6px; }
+.tabs { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 12px; }
+.tabs button { min-width:0; flex-basis:calc(33.333% - 6px); padding:7px 6px; }
 .tabs [aria-selected=true] { background:rgba(90,169,255,.22); border-color:var(--accent); }
+.embedded #panel, .embedded #outliner, .embedded #dropHint { display:none !important; }
+#projectError { position:fixed; inset:20px; z-index:100; padding:20px; background:#271d20; color:#ffb5b5; }
 code { background:rgba(255,255,255,.07); border-radius:4px; padding:0 4px; font-size:11px; }
 
 .drop { border:1.5px dashed rgba(255,255,255,.25); border-radius:10px; padding:18px 14px; text-align:center;
@@ -28,7 +30,7 @@ code { background:rgba(255,255,255,.07); border-radius:4px; padding:0 4px; font-
 .row input[type=number] { width:80px; background:#2a2d34; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:4px 6px; font:inherit; }
 .row input[type=text] { width:140px; min-width:0; background:#2a2d34; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:4px 6px; font:inherit; }
 .material-delete { float:right; padding:0 5px; margin-top:-2px; }
-#materialStatus.error, #lightingSaveStatus.error, #sceneSaveStatus.error, #backdropStatus.error, #breakupStatus.error, #materialBreakupStatus.error { color:#ff9b9b; }
+#materialStatus.error, #lightingSaveStatus.error, #sceneSaveStatus.error, #backdropStatus.error, #breakupStatus.error, #materialBreakupStatus.error, #animationStatus.error { color:#ff9b9b; }
 .val { color:var(--muted); font-variant-numeric:tabular-nums; }
 .hint { color:var(--muted); font-size:11px; margin:2px 0 6px; }
 select { background:#2a2d34; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }

@@ -60,6 +60,9 @@ test('palette edits survive GLB rewriting without changing binary geometry or gr
   assert.equal(result.json.materials[1].pbrMetallicRoughness.roughnessFactor, 0.5);
   assert.deepEqual(result.bin, parseGlb(glb).bin);
   assert.deepEqual(result.json.nodes, parseGlb(glb).json.nodes);
+  const withBreakup = paletteGlb(glb, palette);
+  palette[0].useGlobalRoughness = false;
+  assert.deepEqual(new Uint8Array(paletteGlb(glb, palette)), new Uint8Array(withBreakup));
 });
 
 test('named finishes reach assigned GLB materials instead of sharing neutral plastic settings', () => {
@@ -158,4 +161,17 @@ test('legacy libraries keep roughness breakup off and malformed shared breakup s
     null, [], { enabled: 'true' }, { blend: -0.01 }, { blend: 1.01 }, { blend: NaN },
     { scale: 0 }, { scale: 51 }, { scale: Infinity },
   ]) assert.throws(() => validateMaterialLibrary({ ...document, roughnessBreakup: invalid }), /Roughness breakup/);
+});
+
+test('per-material roughness participation defaults on for legacy libraries and rejects non-booleans', () => {
+  const materials = createDefaultLibrary(getMaterialFinish);
+  for (const entry of materials) delete entry.useGlobalRoughness;
+  const document = { version: 1, materials };
+  assert.ok(validateMaterialLibrary(document).materials.every((entry) => entry.useGlobalRoughness));
+  materials[0].useGlobalRoughness = false;
+  assert.equal(validateMaterialLibrary(document).materials[0].useGlobalRoughness, false);
+  for (const invalid of [null, 0, 'false']) {
+    materials[0].useGlobalRoughness = invalid;
+    assert.throws(() => validateMaterialLibrary(document), /useGlobalRoughness/);
+  }
 });

@@ -5,7 +5,7 @@ import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
-import { lightingDefaults, shadowDefaults, sceneDefaults, breakupDefaults, cameraDefaults, validateLighting, validateSceneSettings, validateScenePresets } from '../look-settings.js';
+import { lightingDefaults, shadowDefaults, dofDefaults, aoRangeDefaults, sceneDefaults, breakupDefaults, cameraDefaults, animationDefaults, validateLighting, validateSceneSettings, validateScenePresets, validateAnimationViews } from '../look-settings.js';
 
 const { createAppServer } = createRequire(import.meta.url)('../desktop/server.js');
 async function start(directory, assetsDirectory) {
@@ -45,6 +45,25 @@ test('legacy saved lighting gains shadow controls without losing settings, while
   ]) assert.throws(() => validateLighting({ version: 1, lighting: { ...lightingDefaults, ...invalid } }));
 });
 
+test('legacy lighting keeps its appearance with DOF disabled; invalid depth-of-field settings fail', () => {
+  const legacy = Object.fromEntries(Object.entries(lightingDefaults).filter(([key]) => !Object.hasOwn(dofDefaults, key)));
+  legacy.hdrRotation = 123;
+  assert.deepEqual(validateLighting({ version: 1, lighting: legacy }).lighting, { ...legacy, ...dofDefaults });
+  for (const invalid of [
+    { dofEnabled: 'true' }, { dofAutoFocus: 1 }, { dofFocusDistance: 0 },
+    { dofFocusRange: -1 }, { dofStrength: NaN }, { dofMaxBlur: 31 },
+  ]) assert.throws(() => validateLighting({ version: 1, lighting: { ...lightingDefaults, ...invalid } }));
+});
+
+test('AO range controls preserve legacy lighting and reject invalid distances, falloffs and toggles', () => {
+  const legacy = Object.fromEntries(Object.entries(lightingDefaults).filter(([key]) => !Object.hasOwn(aoRangeDefaults, key)));
+  assert.deepEqual(validateLighting({ version: 1, lighting: legacy }).lighting, { ...legacy, ...aoRangeDefaults });
+  for (const invalid of [
+    { aoRangeEnabled: 'true' }, { aoBackdropFloorOnly: 1 }, { aoMaxDistance: 0 },
+    { aoMaxDistance: Infinity }, { aoFalloff: -1 }, { aoFalloff: 101 },
+  ]) assert.throws(() => validateLighting({ version: 1, lighting: { ...lightingDefaults, ...invalid } }));
+});
+
 test('existing scene looks retain their gradient with breakup off, and invalid breakup controls fail', () => {
   const legacy = Object.fromEntries(Object.entries(sceneDefaults).filter(([key]) =>
     !Object.hasOwn(breakupDefaults, key) && !Object.hasOwn(cameraDefaults, key)));
@@ -60,16 +79,52 @@ test('existing scene looks retain their gradient with breakup off, and invalid b
 test('scene camera settings reject invalid lenses and coincident camera/target positions', () => {
   for (const invalid of [
     { cameraFov: 0 }, { cameraX: NaN }, { targetY: Infinity }, { cameraSaved: 'true' },
+    { cameraNear: 0 }, { cameraNear: 100, cameraFar: 100 }, { cameraFar: NaN }, { cameraAutoClip: 'false' },
     { cameraSaved: true, cameraX: 0, cameraY: 0, cameraZ: 0, targetX: 0, targetY: 0, targetZ: 0 },
   ]) assert.throws(() => validateSceneSettings({ ...sceneDefaults, ...invalid }));
 });
 
-test('replacement breakup and HDR files are read fresh rather than cached in the server', async () => {
+test('legacy camera clipping remains automatic and manual planes persist with scene looks', () => {
+  const { cameraNear, cameraFar, cameraAutoClip, ...legacy } = sceneDefaults;
+  assert.equal(validateSceneSettings(legacy).cameraAutoClip, true);
+  assert.equal(validateSceneSettings({ ...sceneDefaults, cameraAutoClip: false, cameraNear: 0.25, cameraFar: 250 }).cameraNear, 0.25);
+});
+
+test('per-model views persist across ports; invalid poses and camera saves preserve the previous document', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'mesh-animation-'));
+  let app;
+  try {
+    app = await start(directory);
+    assert.deepEqual(await (await get(app, 'views')).json(), { version: 1, models: [] });
+    const view = { name: 'Doors', pose: { ...animationDefaults, doors: [{ path: '0/1', angle: 112, axis: 'y', reverse: true }] }, hidden: ['0/2'], camera: null };
+    const document = { version: 1, models: [{ name: 'cabinet.fbx', views: [view] }, { name: 'other.glb', views: [{ ...view, camera: { ...cameraDefaults, cameraSaved: true, cameraAutoClip: false, cameraNear: 0.2, cameraFar: 200 } }] }] };
+    assert.equal((await put(app, 'views', document)).status, 200);
+    const previous = app; app = await start(directory); await stop(previous.server);
+    assert.deepEqual(await (await get(app, 'views')).json(), document);
+    for (const invalid of [
+      { ...view, pose: { ...view.pose, explode: 3 } },
+      { ...view, hidden: ['../2'] }, { ...view, camera: { ...cameraDefaults, cameraSaved: true, cameraNear: 200, cameraFar: 100 } },
+      { ...view, pose: { ...view.pose, doors: [{ ...view.pose.doors[0], angle: 171 }] } },
+    ]) {
+      const data = { version: 1, models: [{ name: 'cabinet.fbx', views: [invalid] }] };
+      assert.throws(() => validateAnimationViews(data));
+      assert.equal((await put(app, 'views', data)).status, 400);
+    }
+    assert.equal((await put(app, 'views', document, 'http://other.example')).status, 403);
+    assert.equal((await put(app, 'views', { padding: 'x'.repeat(131073) })).status, 413);
+    assert.deepEqual(JSON.parse(await readFile(join(directory, 'animation-views.json'), 'utf8')), document);
+  } finally {
+    if (app?.server.listening) await stop(app.server);
+    await rm(directory, { recursive: true });
+  }
+});
+
+test('replacement breakup, HDR and psych files are read fresh rather than cached in the server', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'mesh-reload-'));
   let app;
   try {
     app = await start(directory, directory);
-    for (const [filename, mime] of [['breakup.jpg', 'image/jpeg'], ['light.hdr', 'application/octet-stream']]) {
+    for (const [filename, mime] of [['breakup.jpg', 'image/jpeg'], ['light.hdr', 'application/octet-stream'], ['psych.fbx', 'application/octet-stream']]) {
       await writeFile(join(directory, filename), 'first version');
       const first = await fetch(app.origin + '/assets/' + filename + '?reload=1');
       assert.equal(first.status, 200);
@@ -97,6 +152,9 @@ test('lighting and multiple scene looks persist independently across app ports, 
       ...lightingDefaults, hdrRotation: 76, exposure: 1.8, aaMode: 'fxaa', ssaoEnabled: true,
       keyColor: '#ffddee', keyAzimuth: 105, keyElevation: 35, keyIntensity: 2.4,
       shadowSoft: 12.3, shadowFade: 0.7, shadowFadeDistance: 5, shadowMapSize: 4096,
+      dofEnabled: true, dofAutoFocus: false, dofFocusDistance: 2.5, dofFocusRange: 0.4,
+      dofStrength: 1.5, dofMaxBlur: 18,
+      aoRangeEnabled: true, aoMaxDistance: 1.25, aoFalloff: 75, aoBackdropFloorOnly: true,
     } };
     const scene = { version: 1, selected: 'Radial', presets: [
       { name: 'Linear', settings: {
@@ -104,6 +162,7 @@ test('lighting and multiple scene looks persist independently across app ports, 
         breakupEnabled: true, breakupScaleU: 3, breakupScaleV: 1.5, breakupSteps: 12, breakupDistance: 0.4,
         breakupStepBlend: 0.8, breakupStepSoftness: 0.2, breakupCoordinates: 'projection',
         cameraSaved: true, cameraFov: 55, cameraX: 4, cameraY: 2, cameraZ: 3, targetY: 1,
+        cameraAutoClip: false, cameraNear: 0.25, cameraFar: 250,
       } },
       { name: 'Radial', settings: { ...sceneDefaults, type: 'radial', falloff: 2.4, positionY: -1.5, scaleZ: 2 } },
     ] };

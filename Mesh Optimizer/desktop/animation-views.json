@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "name": "RDP-ARM-600-2_02.fbx",
+      "views": [
+        {
+          "name": "Front",
+          "pose": {
+            "explode": 0,
+            "breakdown": 0,
+            "bdSide": 0,
+            "bdLift": 0,
+            "bdRow": 0,
+            "bdRowGap": 100,
+            "bdRowWings": 0,
+            "bdRowFan": 0,
+            "bdRowCore": 0,
+            "secPos": 1,
+            "transitionSeconds": 1.05,
+            "explodeDir": "xz",
+            "section": false,
+            "secAxis": "z",
+            "secFlip": false,
+            "secMode": "center",
+            "doors": [
+              {
+                "path": "0/0/0/0",
+                "angle": 0,
+                "axis": "y",
+                "reverse": false
+              },
+              {
+                "path": "0/0/0/1",
+                "angle": 0,
+                "axis": "y",
+                "reverse": true
+              },
+              {
+                "path": "0/0/0/2",
+                "angle": 0,
+                "axis": "y",
+                "reverse": true
+              }
+            ]
+          },
+          "hidden": [],
+          "camera": {
+            "cameraFov": 20,
+            "cameraX": -0.15549913137414564,
+            "cameraY": 2.6798105913040873,
+            "cameraZ": -14.234556486328513,
+            "targetX": 0.04708148706318314,
+            "targetY": 1.6663787332844904,
+            "targetZ": 0.024787207049278736,
+            "cameraNear": 1,
+            "cameraFar": 122,
+            "cameraSaved": true,
+            "cameraAutoClip": false
+          }
+        },
+        {
+          "name": "Perspective",
+          "pose": {
+            "explode": 0,
+            "breakdown": 0,
+            "bdSide": 0,
+            "bdLift": 0,
+            "bdRow": 0,
+            "bdRowGap": 100,
+            "bdRowWings": 0,
+            "bdRowFan": 0,
+            "bdRowCore": 0,
+            "secPos": 1,
+            "transitionSeconds": 1.05,
+            "explodeDir": "xz",
+            "section": false,
+            "secAxis": "z",
+            "secFlip": false,
+            "secMode": "center",
+            "doors": [
+              {
+                "path": "0/0/0/0",
+                "angle": 0,
+                "axis": "y",
+                "reverse": false
+              },
+              {
+                "path": "0/0/0/1",
+                "angle": 0,
+                "axis": "y",
+                "reverse": true
+              },
+              {
+                "path": "0/0/0/2",
+                "angle": 0,
+                "axis": "y",
+                "reverse": true
+              }
+            ]
+          },
+          "hidden": [],
+          "camera": {
+            "cameraFov": 20,
+            "cameraX": 9.405579409571677,
+            "cameraY": 5.8683739700419455,
+            "cameraZ": -9.933059862893167,
+            "targetX": 0.04708148706318314,
+            "targetY": 1.6663787332844904,
+            "targetZ": 0.024787207049278736,
+            "cameraNear": 1,
+            "cameraFar": 122,
+            "cameraSaved": true,
+            "cameraAutoClip": false
+          }
+        },
+        {
+          "name": "OpenDoors",
+          "pose": {
+            "explode": 0,
+            "breakdown": 0,
+            "bdSide": 0,
+            "bdLift": 0,
+            "bdRow": 0,
+            "bdRowGap": 100,
+            "bdRowWings": 0,
+            "bdRowFan": 0,
+            "bdRowCore": 0,
+            "secPos": 1,
+            "transitionSeconds": 1.05,
+            "explodeDir": "xz",
+            "section": false,
+            "secAxis": "z",
+            "secFlip": false,
+            "secMode": "center",
+            "doors": [
+              {
+                "path": "0/0/0/0",
+                "angle": 112,
+                "axis": "y",
+                "reverse": false
+              },
+              {
+                "path": "0/0/0/1",
+                "angle": 112,
+                "axis": "y",
+                "reverse": true
+              },
+              {
+                "path": "0/0/0/2",
+                "angle": 112,
+                "axis": "y",
+                "reverse": true
+              }
+            ]
+          },
+          "hidden": [],
+          "camera": {
+            "cameraFov": 20,
+            "cameraX": -0.13574752107650623,
+            "cameraY": 2.5810009851471767,
+            "cameraZ": -12.844270476224187,
+            "targetX": 0.04708148706318314,
+            "targetY": 1.6663787332844904,
+            "targetZ": 0.024787207049278736,
+            "cameraNear": 1,
+            "cameraFar": 122,
+            "cameraSaved": true,
+            "cameraAutoClip": false
+          }
+        },
+        {
+          "name": "Top",
+          "pose": {
+            "explode": 0,
+            "breakdown": 0,
+            "bdSide": 0,
+            "bdLift": 0,
+            "bdRow": 0,
+            "bdRowGap": 100,
+            "bdRowWings": 0,
+            "bdRowFan": 0,
+            "bdRowCore": 0,
+            "secPos": 1,
+            "transitionSeconds": 1.05,
+            "explodeDir": "xz",
+            "section": false,
+            "secAxis": "z",
+            "secFlip": false,
+            "secMode": "center",
+            "doors": [
+              {
+                "path": "0/0/0/0",
+                "angle": 0,
+                "axis": "y",
+                "reverse": false
+              },
+              {
+                "path": "0/0/0/1",
+                "angle": 0,
+                "axis": "y",
+                "reverse": true
+              },
+              {
+                "path": "0/0/0/2",
+                "angle": 0,
+                "axis": "y",
+                "reverse": true
+              }
+            ]
+          },
+          "hidden": [],
+          "camera": {
+            "cameraFov": 20,
+            "cameraX": 0.04708142130932497,
+            "cameraY": 15.963125412283933,
+            "cameraZ": 0.02477290664426594,
+            "targetX": 0.04708148706318314,
+            "targetY": 1.6663787332844904,
+            "targetZ": 0.024787207049278736,
+            "cameraNear": 1,
+            "cameraFar": 122,
+            "cameraSaved": true,
+            "cameraAutoClip": false
+          }
+        },
+        {
+          "name": "Explode",
+          "pose": {
+            "explode": 2,
+            "breakdown": 0.255,
+            "bdSide": 0,
+            "bdLift": 0,
+            "bdRow": 0,
+            "bdRowGap": 120,
+            "bdRowWings": 0,
+            "bdRowFan": 0,
+            "bdRowCore": 0,
+            "secPos": 1,
+            "transitionSeconds": 1.05,
+            "explodeDir": "xz",
+            "section": false,
+            "secAxis": "z",
+            "secFlip": false,
+            "secMode": "center",
+            "doors": [
+              {
+                "path": "0/0/0/0",
+                "angle": 0,
+                "axis": "y",
+                "reverse": false
+              },
+              {
+                "path": "0/0/0/1",
+                "angle": 0,
+                "axis": "y",
+                "reverse": true
+              },
+              {
+                "path": "0/0/0/2",
+                "angle": 0,
+                "axis": "y",
+                "reverse": true
+              }
+            ]
+          },
+          "hidden": [],
+          "camera": {
+            "cameraFov": 20,
+            "cameraX": -0.2743477999961228,
+            "cameraY": 3.274364147284997,
+            "cameraZ": -22.600134726012968,
+            "targetX": 0.04708148706318314,
+            "targetY": 1.6663787332844904,
+            "targetZ": 0.024787207049278736,
+            "cameraNear": 1,
+            "cameraFar": 122,
+            "cameraSaved": true,
+            "cameraAutoClip": false
+          }
+        }
+      ]
+    }
+  ]
+}

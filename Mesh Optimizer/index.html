@@ -21,9 +21,12 @@
   <div id="lightingStatus" class="hint" role="status">Loading light.hdr lighting…</div>
   <div class="tabs" role="tablist" aria-label="Preview tools">
     <button id="optimizeTab" type="button" role="tab" aria-controls="optimizePanel" aria-selected="true">Optimize</button>
+    <button id="loadTab" type="button" role="tab" aria-controls="loadPanel" aria-selected="false" tabindex="-1">Load</button>
     <button id="lightingTab" type="button" role="tab" aria-controls="lightingPanel" aria-selected="false" tabindex="-1">Lighting</button>
     <button id="materialsTab" type="button" role="tab" aria-controls="materialsPanel" aria-selected="false" tabindex="-1">Materials</button>
     <button id="sceneTab" type="button" role="tab" aria-controls="scenePanel" aria-selected="false" tabindex="-1">Scene</button>
+    <button id="animationTab" type="button" role="tab" aria-controls="animationPanel" aria-selected="false" tabindex="-1">Animation</button>
+    <button id="exportTab" type="button" role="tab" aria-controls="exportPanel" aria-selected="false" tabindex="-1">Export</button>
   </div>
 
   <section id="optimizePanel" role="tabpanel" aria-labelledby="optimizeTab">
@@ -103,9 +106,26 @@
     </div>
     <div id="detail"></div>
     <div class="row"><label for="wire">Wireframe</label><input id="wire" type="checkbox" /></div>
-    <div class="row"><label for="explode">Preview explode <span class="val" id="explodeVal">0</span></label><input id="explode" type="range" min="0" max="2" step="0.01" value="0" /></div>
     <div class="hint">Preview uses the exact bytes you'll download, decoded with the meshopt decoder. Website-format OBJ exports also include a pieces sidecar.</div>
   </div>
+  </section>
+  <section id="loadPanel" role="tabpanel" aria-labelledby="loadTab" hidden>
+    <div id="loadDrop" class="drop">
+      <strong>Drop a project .zip or .glb here</strong>
+      <span>ZIP restores the model, saved views and full look. GLB loads geometry and stored materials only.</span>
+      <button id="pickGlb" type="button">Choose project ZIP or GLB</button>
+      <input id="loadFile" type="file" accept=".zip,.glb,application/zip,model/gltf-binary" hidden />
+    </div>
+    <div id="loadStatus" class="hint" role="status">No model loaded through this tab yet.</div>
+    <div class="hint">Use the ZIP from Export to resume a project, including its original model identity, saved animation views, camera, lighting, materials, scene looks and assets. Continue editing and export a new ZIP when ready. Opening a ZIP does not overwrite files beside the executable; Save buttons still save explicitly.</div>
+  </section>
+  <section id="exportPanel" role="tabpanel" aria-labelledby="exportTab" hidden>
+    <h2>Home Page viewer project</h2>
+    <div class="row"><label for="projectName">Project name</label><input id="projectName" type="text" maxlength="80" placeholder="Product look" /></div>
+    <button id="exportProject" type="button" disabled>Download viewer project ZIP</button>
+    <div id="exportStatus" class="hint" role="status">Load or optimize a model first.</div>
+    <div class="hint">Includes settings.json, the current GLB, HDR, psych backdrop, breakup texture and an offline viewer. Captures current unsaved lighting/material/scene edits, camera, pose, hidden parts, all saved scene looks and this model's saved animation views. Does not change saved files beside the executable.</div>
+    <div class="hint">Extract into Home Page Demo/viewer/projects/your-product. Set its module in viewer/projects.json to "projects/your-product/settings.json". The website uses the exported renderer for matching shadows, AO, DOF, gradients and materials. Saved views become that module's view buttons.</div>
   </section>
   <section id="lightingPanel" role="tabpanel" aria-labelledby="lightingTab" hidden>
     <h2>HDR environment</h2>
@@ -146,13 +166,28 @@
     <div class="row"><label for="aoStrength">Strength <span class="val" id="aoStrengthVal">1.00</span></label><input id="aoStrength" type="range" min="0" max="3" step="0.05" value="1" /></div>
     <div class="row"><label for="aoRadius">Radius <span class="val" id="aoRadiusVal">2.0%</span></label><input id="aoRadius" type="range" min="0.1" max="20" step="0.1" value="2" /></div>
     <div class="row"><label for="aoBias">Bias <span class="val" id="aoBiasVal">0.05%</span></label><input id="aoBias" type="range" min="0.01" max="1" step="0.01" value="0.05" /></div>
-    <div class="row"><label for="aoDistance">Distance cutoff <span class="val" id="aoDistanceVal">10.0%</span></label><input id="aoDistance" type="range" min="1" max="50" step="0.5" value="10" /></div>
+    <div class="row"><label for="aoDistance">Sample depth cutoff <span class="val" id="aoDistanceVal">10.0%</span></label><input id="aoDistance" type="range" min="1" max="50" step="0.5" value="10" /></div>
+    <div class="row"><label for="aoRangeEnabled">Limit AO to model vicinity</label><input id="aoRangeEnabled" type="checkbox" /></div>
+    <div class="row"><label for="aoMaxDistance">Max distance from model (radii) <span class="val" id="aoMaxDistanceVal">1.00</span></label><input id="aoMaxDistance" type="range" min="0.01" max="10" step="0.01" value="1" /></div>
+    <div class="row"><label for="aoFalloff">Falloff (% of range) <span class="val" id="aoFalloffVal">50</span></label><input id="aoFalloff" type="range" min="0" max="100" step="1" value="50" /></div>
+    <div class="row"><label for="aoBackdropFloorOnly">Psych floor only</label><input id="aoBackdropFloorOnly" type="checkbox" /></div>
+    <div class="hint">Range is measured from the staged model's world-space bounding box, not the camera. AO fades smoothly to zero at max distance; falloff sets how much of that range fades (0 is a hard cutoff). Psych floor only keeps AO on upward-facing backdrop floor, fades it on the curve and removes it on walls. Model surfaces keep their AO. Saved with lighting.</div>
     <div class="row"><label for="aoQuality">Resolution</label><select id="aoQuality"><option value="0.5" selected>Half (faster)</option><option value="1">Full</option></select></div>
     <div class="hint">Radius, bias and cutoff are percentages of the model's bounding-sphere radius. Higher bias reduces surface speckling. SSAO ignores glass and is suspended in wireframe and exploded views.</div>
     <div class="hint">Preview only: lighting does not change the model, camera, materials or downloaded GLB. SSAO starts off to keep large models responsive.</div>
+    <details class="group" open>
+      <summary>Depth of field</summary>
+      <div class="row"><label for="dofEnabled">Enable DOF</label><input id="dofEnabled" type="checkbox" /></div>
+      <div class="row"><label for="dofAutoFocus">Focus on orbit target</label><input id="dofAutoFocus" type="checkbox" checked /></div>
+      <div class="row"><label for="dofFocusDistance">Focus distance (radii) <span class="val" id="dofFocusDistanceVal">3.00</span></label><input id="dofFocusDistance" type="range" min="0.01" max="100" step="0.01" value="3" disabled /></div>
+      <div class="row"><label for="dofFocusRange">In-focus range (radii) <span class="val" id="dofFocusRangeVal">0.20</span></label><input id="dofFocusRange" type="range" min="0" max="5" step="0.01" value="0.2" /></div>
+      <div class="row"><label for="dofStrength">Blur strength <span class="val" id="dofStrengthVal">1.00</span></label><input id="dofStrength" type="range" min="0" max="5" step="0.05" value="1" /></div>
+      <div class="row"><label for="dofMaxBlur">Maximum blur (pixels) <span class="val" id="dofMaxBlurVal">12</span></label><input id="dofMaxBlur" type="range" min="0" max="30" step="1" value="12" /></div>
+      <div class="hint">Focus follows the orbit target, or disable that option to set a distance from the camera. Distance and the sharp band on either side of focus scale with model radius. Glass uses the depth behind it. DOF runs before ACES, works with SSAO/AA, and pauses in wireframe or baked shader-only explode. Preview only; saved with lighting.</div>
+    </details>
     <div class="btns"><button id="resetLighting" type="button">Reset lighting</button><button id="saveLighting" type="button" disabled>Save lighting</button></div>
     <div id="lightingSaveStatus" class="hint" role="status">Loading saved lighting...</div>
-    <div class="hint">Save writes lighting.json beside the executable. Saved HDR, key light, shadows, exposure, SSAO and anti-aliasing settings load automatically.</div>
+    <div class="hint">Save writes lighting.json beside the executable. Saved HDR, key light, shadows, exposure, SSAO, DOF and anti-aliasing settings load automatically.</div>
   </section>
   <section id="materialsPanel" role="tabpanel" aria-labelledby="materialsTab" hidden>
     <h2>Material library</h2>
@@ -168,13 +203,15 @@
       <div class="row"><label for="roughnessBreakupScale">Texture scale</label><input id="roughnessBreakupScale" type="number" min="0.05" max="50" step="any" value="1" required /></div>
       <button id="updateMaterialBreakup" type="button" disabled>Update breakup texture</button>
       <div id="materialBreakupStatus" class="hint" role="status">Loading shared breakup texture...</div>
-      <div class="hint">Preview only, on every assigned library material including new materials. Blend 0 keeps each material's roughness; 1 uses the grayscale texture. Shared world-space 3D projection works without UVs; scale is repeats per scene unit. Uses the same breakup.jpg as Scene, with independent controls. Save all materials keeps these settings; exported GLBs are unchanged.</div>
+      <div class="hint">Preview only, on every assigned library material by default. Uncheck Use global roughness inside a material to opt out. Blend 0 keeps each material's roughness; 1 uses the grayscale texture. Shared world-space 3D projection works without UVs; scale is repeats per scene unit. Uses the same breakup.jpg as Scene, with independent controls. Save all materials keeps these settings; exported GLBs are unchanged.</div>
     </details>
     <div id="palette"></div>
   </section>
   <section id="scenePanel" role="tabpanel" aria-labelledby="sceneTab" hidden>
     <h2>Backdrop</h2>
     <div id="backdropStatus" class="hint" role="status">Loading psych.fbx...</div>
+    <button id="updatePsych" type="button" disabled>Update psych</button>
+    <div class="hint">Replace psych.fbx in the assets folder, then update. Keeps the camera and scene controls; a failed load keeps the previous backdrop.</div>
     <div class="hint">Preview only: never included in the exported model or outliner. Original FBX position and scale are preserved; transforms below are offsets from the original.</div>
     <div id="sceneControls"></div>
     <h2>Saved scene looks</h2>
@@ -185,6 +222,20 @@
     <div id="sceneSaveStatus" class="hint" role="status">Loading saved looks...</div>
     <div class="hint">Save as keeps multiple named looks in scene-presets.json beside the executable. Each includes the gradient, backdrop finish, visibility and transforms. Load look remembers the selection for next launch. Unsaved edits are temporary.</div>
   </section>
+  <section id="animationPanel" role="tabpanel" aria-labelledby="animationTab" hidden>
+    <h2>Model animation</h2>
+    <div id="animationModelInfo" class="hint">Import a model to stage its parts.</div>
+    <div class="hint">Preview only. Doors use the existing pivots of each child under Panels. Staging pauses imported animation clips; returning to assembled resumes them. Section cut removes whole pieces by their original bounds, like the original viewer, rather than slicing surfaces.</div>
+    <div class="btns"><button id="resetAnimation" type="button" disabled>Assembled</button><button id="showAnimationParts" type="button" disabled>Show all parts</button></div>
+    <div id="animationControls"></div>
+    <h2>Saved views</h2>
+    <div id="animationViews" class="hint"></div>
+    <div class="row"><label for="animationViewName">View name</label><input id="animationViewName" type="text" maxlength="80" placeholder="Doors open" /></div>
+    <div class="row"><label for="animationSaveCamera">Save camera angle too</label><input id="animationSaveCamera" type="checkbox" /></div>
+    <button id="saveAnimationView" type="button" disabled>Save view</button>
+    <div id="animationStatus" class="hint" role="status">Loading saved views...</div>
+    <div class="hint">Views save animation controls, door settings and hidden parts per imported filename in animation-views.json beside the executable. Camera shots are optional. Loading a view animates the transition; views without cameras return from a saved close-up to your previous shot. Scene looks, lighting and materials remain independent.</div>
+  </section>
 </aside>
 
 <aside id="outliner" hidden>
@@ -193,6 +244,6 @@
 </aside>
 <div id="dropHint" hidden>Drop a model and its companion files</div>
 
-<script type="module" src="main.js"></script>
+<script type="module" src="bootstrap.js"></script>
 </body>
 </html>

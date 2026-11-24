@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { sceneDefaults, sceneRanges, validateSceneSettings, validateScenePresets, settingsRequest } from './look-settings.js';
-import { loadPreviewTexture } from './preview-assets.js';
+import { sceneDefaults, sceneRanges, validateSceneSettings, validateScenePresets, validateCameraSettings, settingsRequest } from './look-settings.js';
+import { loadPreviewTexture, loadPreviewFbx, rememberPreviewAsset } from './preview-assets.js';
 
 const $ = (id) => document.getElementById(id);
 
 export function createScenePreview(scene, enableHdrRotation, log, onChange, cameraTools) {
-  const { camera, controls, getModelBounds } = cameraTools;
+  const { camera, controls, getModelBounds, bindBackdrop } = cameraTools;
   const backdrop = new THREE.Group();
   backdrop.name = 'Preview backdrop (not exported)';
   scene.add(backdrop);
@@ -118,6 +118,7 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
       cameraSaved: true, cameraFov: camera.fov,
       cameraX: camera.position.x, cameraY: camera.position.y, cameraZ: camera.position.z,
       targetX: controls.target.x, targetY: controls.target.y, targetZ: controls.target.z,
+      cameraAutoClip: settings.cameraAutoClip, cameraNear: camera.near, cameraFar: camera.far,
     };
   }
   function applyCamera() {
@@ -127,11 +128,14 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
     controls.update();
     camera.fov = settings.cameraFov;
     camera.position.set(settings.cameraX, settings.cameraY, settings.cameraZ);
+    camera.near = settings.cameraNear;
+    camera.far = settings.cameraFar;
     controls.target.set(settings.targetX, settings.targetY, settings.targetZ);
     camera.updateProjectionMatrix();
     controls.update();
     controls.enableDamping = damping;
     applyingCamera = false;
+    for (const input of $('sceneControls').querySelectorAll('input[id^="scene-camera"], input[id^="scene-target"]')) input.setCustomValidity('');
   }
   function apply() {
     backdrop.visible = settings.visible;
@@ -201,19 +205,25 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
       }
     }
     const refresh = () => {
+      if (key === 'cameraNear' || key === 'cameraFar') input.disabled = settings.cameraAutoClip;
       if (!isCamera || document.activeElement !== input) {
         if (type === 'checkbox') input.checked = settings[key]; else input.value = settings[key];
       }
       if (value) value.textContent = String(Number(Number(settings[key]).toFixed(3)));
     };
     input.addEventListener(type === 'range' || type === 'color' ? 'input' : 'change', () => {
-      const next = { ...settings, [key]: type === 'checkbox' ? input.checked
+      const next = { ...settings, ...(key === 'cameraAutoClip' ? cameraSettings() : {}), [key]: type === 'checkbox' ? input.checked
         : sceneRanges[key] ? input.valueAsNumber : input.value };
       if (isCamera) next.cameraSaved = true;
       try {
-        settings = validateSceneSettings(next);
+        const validated = validateSceneSettings(next);
         input.setCustomValidity('');
-        if (isCamera) applyCamera(); else apply();
+        if (isCamera) cameraTools.onCameraEdit?.();
+        settings = validated;
+        if (isCamera) {
+          applyCamera();
+          for (const refresh of cameraFields) refresh();
+        } else apply();
         refresh();
         status('Unsaved scene changes.');
       } catch (error) {
@@ -229,6 +239,9 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
   }
   const cameraSection = section('Camera', true);
   field(cameraSection, 'cameraFov', 'Field of view (deg)', 'range', null, 1);
+  field(cameraSection, 'cameraAutoClip', 'Auto clipping', 'checkbox');
+  field(cameraSection, 'cameraNear', 'Near plane', 'number', null, 'any');
+  field(cameraSection, 'cameraFar', 'Far plane', 'number', null, 'any');
   for (const [prefix, title] of [['camera', 'Position'], ['target', 'Orbit target']]) {
     for (const axis of ['X', 'Y', 'Z']) field(cameraSection, prefix + axis, title + ' ' + axis, 'number', null, 0.01);
   }
@@ -338,6 +351,7 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
     saving = true;
     buttons();
     try {
+      if (['cameraNear', 'cameraFar'].some((key) => $('scene-' + key).validity.customError)) throw new Error('Correct the camera near/far values before saving.');
       const validated = validateScenePresets(next);
       await settingsRequest('scene', validated);
       presetDocument = validated;
@@ -372,11 +386,20 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
   });
   refresh();
 
-  async function loadBackdrop() {
+  function disposeBackdropGeometry(object) {
+    const geometries = new Set();
+    object.traverse((mesh) => { if (mesh.isMesh) geometries.add(mesh.geometry); });
+    for (const geometry of geometries) geometry.dispose();
+  }
+  $('updatePsych').addEventListener('click', () => loadBackdrop());
+  async function loadBackdrop(throwOnError = false) {
+    $('updatePsych').disabled = true;
+    let object;
     try {
       const loader = new FBXLoader();
       loader.ignoreMaterials = true;
-      const object = await loader.loadAsync('./assets/psych.fbx');
+      const asset = await loadPreviewFbx(loader, 'psych.fbx');
+      object = asset.object;
       const oldMaterials = new Set();
       object.traverse((mesh) => {
         if (!mesh.isMesh) return;
@@ -387,19 +410,32 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
       for (const original of oldMaterials) original.dispose();
       // Measure the imported coordinates before applying the user's outer transform.
       object.updateMatrixWorld(true);
-      bounds.setFromObject(object);
-      if (bounds.isEmpty()) throw new Error('psych.fbx contains no renderable geometry.');
+      const nextBounds = new THREE.Box3().setFromObject(object);
+      if (nextBounds.isEmpty() || ![...nextBounds.min.toArray(), ...nextBounds.max.toArray()].every(Number.isFinite)) {
+        throw new Error('psych.fbx contains no valid renderable geometry.');
+      }
+      const previous = [...backdrop.children];
+      backdrop.clear();
       backdrop.add(object);
+      bounds.copy(nextBounds);
       backdrop.updateMatrixWorld(true);
       bounds.getSize(uniforms.uBackdropSize.value);
       uniforms.uBackdropMin.value.copy(bounds.min);
+      apply();
+      bindBackdrop(backdrop);
+      for (const old of previous) disposeBackdropGeometry(old);
       loaded = true;
-      $('backdropStatus').textContent = 'psych.fbx loaded at original position and scale.';
+      rememberPreviewAsset('psych.fbx', asset.bytes);
+      $('backdropStatus').textContent = 'psych.fbx loaded from ' + asset.source + ' at original position and scale.';
+      $('backdropStatus').classList.remove('error');
     } catch (error) {
-      $('backdropStatus').textContent = 'Backdrop failed: ' + error.message;
+      if (object && object.parent !== backdrop) disposeBackdropGeometry(object);
+      $('backdropStatus').textContent = 'Backdrop failed: ' + error.message
+        + (loaded ? ' Keeping the previous backdrop.' : '');
       $('backdropStatus').classList.add('error');
-      log('Backdrop failed: ' + error.message);
-    }
+      log($('backdropStatus').textContent);
+      if (throwOnError) throw error;
+    } finally { $('updatePsych').disabled = false; }
   }
   async function loadPresets() {
     try {
@@ -411,11 +447,11 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
       status(presetDocument.selected ? 'Loaded look: ' + presetDocument.selected : 'No saved scene looks yet.');
     } catch (error) { status('Scene looks load failed: ' + error.message, true); }
   }
-  async function loadBreakup() {
+  async function loadBreakup(throwOnError = false) {
     reloadBreakup.disabled = true;
     $('updateMaterialBreakup').disabled = true;
     try {
-      const { texture, source } = await loadPreviewTexture(new THREE.TextureLoader(), 'breakup.jpg');
+      const { texture, source, bytes } = await loadPreviewTexture(new THREE.TextureLoader(), 'breakup.jpg');
       texture.colorSpace = THREE.NoColorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       const previous = uniforms.uBreakupMap.value;
@@ -424,6 +460,7 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
       uniforms.uBreakupReady.value = 1;
       apply();
       previous.dispose();
+      rememberPreviewAsset('breakup.jpg', bytes);
       breakupStatus.textContent = 'breakup.jpg loaded from ' + source + '.';
       breakupStatus.classList.remove('error');
     } catch (error) {
@@ -431,6 +468,7 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
         + (breakupReady ? ' Keeping the previous texture.' : ' Breakup is unavailable.');
       breakupStatus.classList.add('error');
       log(breakupStatus.textContent);
+      if (throwOnError) throw error;
     } finally {
       $('materialBreakupStatus').textContent = breakupStatus.textContent;
       $('materialBreakupStatus').classList.toggle('error', breakupStatus.classList.contains('error'));
@@ -441,9 +479,26 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
   const ready = Promise.all([loadBackdrop(), loadPresets(), loadBreakup()]);
   return {
     backdrop, material, uniforms, ready,
+    captureCamera: cameraSettings,
+    setCamera(shot) {
+      settings = { ...settings, ...validateCameraSettings(shot) };
+      applyCamera();
+      for (const refresh of cameraFields) refresh();
+    },
     get settings() { return { ...settings, ...cameraSettings() }; },
+    get presets() { return structuredClone(presetDocument); },
+    setPresets(value) {
+      presetDocument = validateScenePresets(value);
+      persistenceReady = true; refreshPresets();
+    },
+    async reloadAssets() { await loadBackdrop(true); await loadBreakup(true); },
+    applySettings(value) {
+      settings = validateSceneSettings(value);
+      refresh();
+    },
     modelChanged() { frameButton.disabled = getModelBounds().isEmpty(); },
     updateClipping(camera, modelRadius) {
+      if (!settings.cameraAutoClip) return;
       const modelBounds = getModelBounds();
       if (modelBounds.isEmpty()) modelCenter.copy(controls.target); else modelBounds.getCenter(modelCenter);
       const distance = camera.position.distanceTo(modelCenter);
@@ -457,6 +512,9 @@ totalEmissiveRadiance += backdropColor * diffuse * uGlow;`);
         camera.near = near;
         camera.far = far;
         camera.updateProjectionMatrix();
+        settings.cameraNear = near;
+        settings.cameraFar = far;
+        for (const refresh of cameraFields) refresh();
       }
     },
   };

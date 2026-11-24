@@ -2438,9 +2438,11 @@ export function unzip(data, cb) {
  * Synchronously decompresses a ZIP archive. Prefer using `unzip` for better
  * performance with more than one file.
  * @param data The raw compressed ZIP file
+ * @param opts Optional entry filter, applied before allocating or decompressing file data
  * @returns The decompressed files
  */
-export function unzipSync(data) {
+export function unzipSync(data, opts) {
+    opts = opts || {};
     var files = {};
     var e = data.length - 22;
     for (; b4(data, e) != 0x6054B50; --e) {
@@ -2463,6 +2465,8 @@ export function unzipSync(data) {
     for (var i = 0; i < c; ++i) {
         var _a = zh(data, o, z), c_2 = _a[0], sc = _a[1], su = _a[2], fn = _a[3], no = _a[4], off = _a[5], b = slzh(data, off);
         o = no;
+        if (opts.filter && !opts.filter({ name: fn, size: sc, originalSize: su, compression: c_2 }))
+            continue;
         if (!c_2)
             files[fn] = slc(data, b, b + sc);
         else if (c_2 == 8)
