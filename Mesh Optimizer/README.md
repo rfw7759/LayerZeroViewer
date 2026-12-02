@@ -10,38 +10,86 @@ scene hierarchy. GLB keeps its materials; FBX uses custom group materials instea
 or a `.glb` or `.fbx`, pick an output format, click **Optimize**, then download. After each run the panel
 lists the material names and animation names/durations found in the model.
 
-**Load** reopens an exported project `.zip`, restoring its original model identity, saved
-animation views, current pose/hidden nodes, camera, materials, lighting, scene looks and assets.
-No extraction or optimization is required. Edit normally, then Export a new ZIP to keep the work.
-Imported views replace that model's views in memory, retaining other products' views.
-Opening a ZIP does not write any settings beside the executable; Save buttons still save explicitly.
-Only the validated settings/model/assets are read; scripts in the ZIP are never executed.
-Settings are limited to 1 MB and referenced model/assets to 512 MB unpacked.
-Bare `.glb` files also open directly (including meshopt-compressed output), without
-running the optimizer or changing geometry. Drop onto the Load tab or use its file picker.
-Tagged Mesh Optimizer materials populate the material controls from the file; ordinary GLB
-materials stay intact. Lighting, backdrop and saved views are separate from a bare GLB.
+**Load / Export** uses two independent ZIPs:
 
-**Export** downloads a portable ZIP containing `settings.json`, the current `model.glb`,
-the successfully loaded HDR/psych/breakup assets and a version-matched offline viewer.
-It captures current unsaved material/lighting/scene controls, camera and clipping planes,
-AO/DOF/AA/shadows, global roughness breakup and opt-outs, staging/hidden nodes, saved scene
-looks and this model's saved animation views. Preview staging is stored as settings, not
-baked into geometry. Export does not overwrite the settings beside the executable.
-Serve the extracted folder over HTTP and open its `index.html` to preview; `file://` is not supported.
+- **Model / animations:** `settings.json`, the unchanged-geometry GLB and optional pieces
+  sidecar. Includes materials, global roughness controls/opt-outs, original model identity,
+  current staging/hidden parts, saved animation views and their optional camera shots.
+  Loading this ZIP keeps the current lighting, scene assets, looks and default camera.
+- **Scene / lighting:** `settings.json`, successfully applied HDR, psych FBX and breakup
+  texture. Includes lighting, shadows, AO/DOF/AA, backdrop/gradient controls, scene looks and
+  default camera/clipping. Loading it keeps the model, materials and animation/views.
+  This ZIP can be exported or loaded without a model.
 
-For **Home Page Demo**, extract each ZIP into its own folder, for example
-`Home Page Demo/viewer/projects/my-product/`. In
-`Home Page Demo/viewer/projects.json`, set `hero`, `sts`, `pdu` or `rpp` to
-`"projects/my-product/settings.json"`. Paths are relative to that configuration file.
-`null` keeps that module's original viewer unchanged. Each configured module uses the
-exported runtime, not an approximation through the legacy viewer's controls.
-Saved views become product-module view buttons in saved order; no saved views means no
-view menu. The exported current shot is used by the hero; product modules start on their
-first saved view when present. New exports do not contain the legacy hero's scroll-camera
-choreography (there is no such timeline in the editor).
-The JSON is versioned (`format: "layerzero-viewer-project"`, `version: 1`) and references
-assets relative to itself, so product folders can be moved without editing the manifest.
+Load either first; replace either later. Drop onto the corresponding Load box or use its
+button. No extraction or optimization is needed. Imported views replace only that model's
+in-memory views, retaining other products. Exports capture unsaved edits; imports do not
+write settings beside the executable. Save buttons still save explicitly.
+Older combined project ZIPs work in both Load boxes, importing only the selected scope.
+Bare GLBs (including meshopt compression) still load geometry/materials directly, not views.
+Tagged Mesh Optimizer materials populate controls; ordinary GLB materials remain intact.
+Only validated referenced files are read; archive scripts are never executed.
+Limits: 1 MB settings and 512 MB referenced data unpacked per ZIP.
+The version-1 formats are `layerzero-model` and `layerzero-scene`; split ZIPs contain data
+only, not a viewer launcher. Animation view cameras belong to the model, while scene looks
+and their cameras belong to the scene.
+
+**Home Page Demo:** serve it over HTTP and open **3D viewer > ZIP loader** at the bottom right.
+Choose both ZIPs with **All modules (shared defaults)** selected, then Apply. The hero,
+STS, PDU and RPP all use the new model/scene pair. Afterwards select a product override and
+choose just its model ZIP or scene ZIP to change that part independently. Empty file inputs
+keep existing assignments. Overrides inherit each unset part from All modules.
+Clear a product's assignments to return to shared defaults. Clear All modules to remove
+shared assignments (product overrides remain). A complete pair is needed to activate a
+module; until then the existing configured/legacy viewer remains.
+
+ZIPs are stored in IndexedDB for this browser and exact website origin, not published to
+other visitors. Keep the same host/port to retain assignments; clearing site data removes
+them. Apply reloads the page. Errors, including storage/quota errors, appear in the loader.
+Saved model views generate the product buttons; no views hides the menu. Products begin on
+their first saved view (its camera takes precedence); the hero uses the scene's default
+camera and current model pose. The editor has no hero scroll-camera timeline to export.
+
+**3D viewer > Settings** controls global AA, SSAO and DOF for all current and lazy-loaded
+viewers, including the original demo viewers. Overrides start enabled: **MSAA 4x, SSAO on,
+DOF off**. Changes apply immediately and are remembered separately from ZIP assignments
+in this browser. Disable the master override to restore each scene's own settings
+(the original viewer returns to native browser MSAA). Reset restores the global defaults.
+Only AA, AO and DOF settings are overridden: other lighting, materials, cameras and
+ZIP contents are unchanged. Unsupported MSAA levels explicitly fall
+back to FXAA; actual per-viewer results and errors appear in Settings. Original blueprint
+views keep their existing line-art renderer; SSAO and DOF apply to their shaded views.
+
+The Settings panel now includes the full effect parameters: AO strength, radius, bias,
+depth distance, resolution, maximum-distance limit/falloff and backdrop-floor masking;
+DOF auto/manual focus, focus distance/range, strength and maximum blur. These effect
+parameters are global while overrides are enabled; disabling overrides restores the
+original scene values. Existing checkbox-only browser preferences are upgraded automatically.
+
+**Home Page rendering:** only one visible viewer renders at a time. Scrolling selects the
+viewer nearest the viewport center; interacting with a model or its view buttons activates it.
+Other viewers retain their last image and pause automatic view cycling. When all models are
+off-screen or the page is hidden, none render. Handoffs wait for the previous viewer to
+acknowledge stopping. Models stay loaded for quick resumption; GPU memory is not shared.
+This applies to both original viewers and ZIP projects without changing their saved settings.
+
+**GLB saved views:** the optimized GLB download and the GLB inside a model ZIP embed
+the current model's named animation views, hidden parts and saved cameras in glTF asset
+extras. Reopening that GLB through Load restores them even if the file was renamed.
+Update/Save must succeed; exports wait for an in-progress view save and report save
+failures rather than exporting stale views. Geometry, native glTF animation clips and the
+binary chunk are unchanged. Use **Export > Download model / animations ZIP** to resave
+without running optimization again. Older plain GLBs without this metadata still use
+the existing filename-based local saved views.
+
+The demo uses a trusted installed copy of the editor renderer under `viewer/runtime`,
+never scripts from an uploaded ZIP. Synchronize after source edits with
+`node ".\Home Page Demo\viewer\sync-runtime.cjs"` from the repository root; the executable
+build also runs this step. Deploy `viewer/runtime` with the demo, including its vendored
+modules. The runtime shares shadows, AO, DOF, gradients and materials with the editor.
+Older extracted projects configured through `viewer/projects.json` use this same installed
+runtime so global settings work without re-exporting them. They still work when a
+module has no complete browser ZIP override; `null` retains its original viewer.
 
 FBX is converted in the browser to a standard GLB before optimization. Its incoming materials,
 textures and vertex colors are intentionally ignored. The outliner shows the resulting groups and
@@ -156,7 +204,11 @@ The **Animation** tab stages imported models without changing their exported geo
 - **Section cut:** removes whole mesh pieces by their original bounding boxes, matching the original
   viewer. Choose axis, position, kept side and center/any/fully-past tests; it is not a capped surface slice.
 - **Saved views:** named poses, door settings and manually hidden branches per imported filename.
-  Save camera angle too optionally includes the camera/lens/clipping settings. Load transitions
+  Camera/lens/clipping settings are included by default; loading a camera-bearing view
+  keeps camera capture enabled for Update. Explicitly uncheck **Include camera when saving /
+  updating** for a pose-only save (the save status reports that the camera was excluded).
+  Save/Update wait until a preview transition finishes, so an in-progress door/pose animation
+  cannot accidentally be saved halfway through. Load transitions
   smoothly between poses and orbits between camera shots; views without cameras return from
   a saved close-up to the prior shot. Update/Delete edit the saved list.
 
@@ -305,8 +357,10 @@ GLB retain imported normals during simplification.
 support: it embeds the whole app (dependencies are vendored in `vendor/`, so it works offline),
 serves it on a random local port and opens your browser. Requires Node 20+ to build; the exe itself
 has no dependencies. Note: don't commit the exe — rebuild it as needed.
-If the default executable is running, leave it running and build a separate copy with
-`build.ps1 -OutputName "Mesh Optimizer-new.exe"`.
+Keep only this one executable. Close Mesh Optimizer before rebuilding; the build refuses
+to replace a running instance. It stages the build in a temporary non-executable file,
+replaces `Mesh Optimizer.exe` only after successful injection, and cleans temporary files.
+Do not create or keep alternate/versioned executable copies.
 
 ## Using the output
 

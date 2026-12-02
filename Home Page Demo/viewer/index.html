@@ -76,7 +76,7 @@
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three": "./runtime/vendor/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
@@ -340,6 +340,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createLegacyPostprocessing } from './legacy-postprocessing.js';
+import { createViewerActivity } from './runtime/viewer-activity.js';
 
 // Each model has its own default settings and saved views. fileMaterials = the GLB carries per-part colours and finishes.
 const MODELS = [
@@ -356,6 +358,8 @@ const urlParams = new URLSearchParams(location.search);
 const MODEL = MODELS.find((m) => m.id === urlParams.get('model')) || MODELS[0];
 const MODEL_URL = MODEL.file;
 let panelRoot = null;                                     // the floating panel's shadow root, once mounted on the page
+const parentListeners = new AbortController();
+let removePanel = () => {};
 const $ = (id) => document.getElementById(id) || (panelRoot && panelRoot.getElementById(id));
 const activeEl = () => (panelRoot || document).activeElement;
 const look = { bg: 0, light: 0 };                         // cursor-follow offsets (degrees) added to the sweep and light angles
@@ -364,9 +368,13 @@ const EMBED_ID = urlParams.get('id') || 'hero', EMBED_TITLE = { hero: '01 · Her
 const STORE_KEY = 'lz-embed.r2v3.settings.' + EMBED_ID, PANEL_KEY = 'lz-embed.panel.' + EMBED_ID + '.v2', SCROLL = urlParams.has('scroll');
 
 // ---------- embed: report load state to the page, render only when something changes ----------
-const postToPage = (status, value) => { if (parent !== window) parent.postMessage({ source: 'lz-viewer', status, value }, location.origin); };
+const postToPage = (status, value) => { if (parent !== window) parent.postMessage({ source: 'lz-viewer', status, value, instance: urlParams.get('instance') }, location.origin); };
 let renderUntil = Infinity;                                // the hero is a still: stop drawing once it's up, resume on resize
-const keepRendering = (ms) => { renderUntil = Math.max(renderUntil === Infinity ? 0 : renderUntil, performance.now() + ms); };
+let wakeRendering = () => {};
+const keepRendering = (ms) => {
+  renderUntil = Math.max(renderUntil === Infinity ? 0 : renderUntil, performance.now() + ms);
+  wakeRendering();
+};
 // Keep the whole assembly in frame in any shape of window: below the hero strip's aspect the FOV widens, so the
 // model stays the same width and the frame just shows more backdrop above and below it.
 const STRIP_ASPECT = +urlParams.get('fit') || 1440 / 560.27;   // ?fit= is the shape this embed was framed for
@@ -1542,10 +1550,18 @@ async function loadURL(url) {
     (gltf) => {
       postToPage('progress', 1);
       requestAnimationFrame(() => {
-        try { setModel(gltf.scene); baseFov = +$('camFov').value; fitFov(); startScroll(); startViews(); startIntro(); }
+        let restored = false;
+        try {
+          setModel(gltf.scene); baseFov = +$('camFov').value; fitFov(); startScroll(); startViews(); startIntro();
+          if (!SCROLL && viewerActivity.resumeState) {
+            viewTween = tween = null;
+            applySettings(viewerActivity.resumeState);
+            restored = true;
+          }
+        }
         catch (err) { console.error(err); postToPage('error'); return; }
         // Tell the page only after real frames (shaders, shadows, backdrop) have been drawn.
-        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => { keepRendering(500); mountPanel(); postToPage('ready'); })));
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => { keepRendering(500); mountPanel(); postToPage('ready', { restored }); })));
       });
     },
     (e) => postToPage('progress', Math.min(e.loaded / (e.total || 7.3e6), 0.99)),   // no length header behind some CDNs: use the known size
@@ -2325,6 +2341,7 @@ function applyCameraUI() {
 $('camPan').oninput = applyPan;
 $('camFov').oninput = () => { persp.fov = +$('camFov').value; if (baseFov !== null) { baseFov = +$('camFov').value; fitFov(); } persp.updateProjectionMatrix(); camLabels(); };
 controls.addEventListener('change', readCameraUI);
+controls.addEventListener('change', () => keepRendering(200));
 
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
@@ -2458,8 +2475,38 @@ const quadScene = new THREE.Scene();
 quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bpQuadMat));
 const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+const viewerPostprocessing = createLegacyPostprocessing(renderer, scene, camera, (material) => {
+  let model = false;
+  const beforeRender = material.onBeforeRender;
+  // Backdrops need a separate override shader without model-only deformation.
+  material.customProgramCacheKey = () => model ? 'legacy-staged' : 'legacy-static';
+  material.onBeforeCompile = (shader) => {
+    if (!model) return;
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = injectVertex(shader.vertexShader);
+  };
+  material.onBeforeRender = (renderer, scene, camera, geometry, object, group) => {
+    beforeRender.call(material, renderer, scene, camera, geometry, object, group);
+    const isModel = geometry.hasAttribute('_piece');
+    if (model !== isModel) { model = isModel; material.needsUpdate = true; }
+  };
+});
+viewerPostprocessing.resize(innerWidth, innerHeight);
+addEventListener('resize', () => viewerPostprocessing.resize(innerWidth, innerHeight));
+addEventListener('message', (event) => {
+  if (event.source !== parent || event.origin !== location.origin || event.data?.source !== 'lz-page' || event.data.cmd !== 'render-settings') return;
+  try {
+    const applied = viewerPostprocessing.setSettings(event.data.value);
+    keepRendering(1000); postToPage('settings-applied', applied);
+  } catch (error) { console.error(error); postToPage('settings-error', error.message); }
+});
+postToPage('settings-request');
+
 function renderFrame() {
-  if ($('renderStyle').value !== 'blueprint') { renderer.render(scene, camera); return; }
+  if ($('renderStyle').value !== 'blueprint') {
+    if (!viewerPostprocessing.render(camera, modelRadius, controls.target, innerWidth, innerHeight, root)) renderer.render(scene, camera);
+    return;
+  }
   ensureBpTarget();
   const helpers = [grid, axes, floor, lightPool, cyc, gizmos, glowPool].map((o) => [o, o.visible]);
   helpers.forEach(([o]) => (o.visible = false));
@@ -2853,8 +2900,37 @@ function updateClipPlanes() {
   }
 }
 let camUiTick = 0;
-renderer.setAnimationLoop(() => {
-  if (performance.now() > renderUntil) return;
+function syncRenderActivity() {
+  if (viewerActivity.active && !document.hidden) {
+    renderUntil = Math.max(renderUntil === Infinity ? 0 : renderUntil, performance.now() + 500);
+    renderer.setAnimationLoop(renderLoop);
+  } else {
+    renderer.setAnimationLoop(null);
+    return pieceCount ? collectSettings() : null;
+  }
+}
+const viewerActivity = createViewerActivity(syncRenderActivity);
+wakeRendering = () => {
+  if (viewerActivity.active && !document.hidden) renderer.setAnimationLoop(renderLoop);
+};
+if (viewerActivity.managed && matchMedia('(any-pointer: coarse)').matches) {
+  controls.touches.ONE = null;
+  controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+  renderer.domElement.style.touchAction = 'pan-y';
+}
+addEventListener('pagehide', (event) => {
+  if (!event.persisted) {
+    parentListeners.abort(); introObs?.disconnect(); removePanel();
+    renderer.dispose(); renderer.forceContextLoss();
+  }
+});
+document.addEventListener('visibilitychange', syncRenderActivity);
+function renderLoop() {
+  if (performance.now() > renderUntil) {
+    viewerActivity.poster(renderer.domElement);
+    renderer.setAnimationLoop(null);
+    return;
+  }
   if (pendingSeek !== null) { seek(pendingSeek); pendingSeek = null; }
   if (viewTween) stepViewTween(performance.now());
   if (introT0 !== null) stepIntro(performance.now());
@@ -2870,10 +2946,12 @@ renderer.setAnimationLoop(() => {
     headLight.target.position.copy(controls.target);
   }
   renderWithLook();
+  if (pieceCount) viewerActivity.rendered();
   frames++;
   const now = performance.now();
   if (now - last > 500) { fps = Math.round(frames * 1000 / (now - last)); frames = 0; last = now; $('stats').innerHTML = `${fps} fps<br>${statText}`; }
-});
+}
+syncRenderActivity();
 
 // ---------- embed: scroll keyframes ----------
 // Each keyframe = a scroll position (0 = frame entering the bottom of the window, 1 = leaving the top; for a pinned embed, see scrollTrack) + slider values + camera.
@@ -3158,10 +3236,11 @@ function renderWithLook() {
   camera.position.copy(saved); camera.lookAt(controls.target);
 }
 if (parent !== window) {
-  parent.addEventListener('pointermove', onLookPointer, { passive: true });
-  parent.document.addEventListener('mouseleave', () => { lookTgt.x = lookTgt.y = 0; keepRendering(400); });
+  parent.addEventListener('pointermove', onLookPointer, { passive: true, signal: parentListeners.signal });
+  parent.document.addEventListener('mouseleave', () => { lookTgt.x = lookTgt.y = 0; keepRendering(400); }, { signal: parentListeners.signal });
   const vis = () => { lookVisible = lookIsVisible(); };
-  parent.addEventListener('scroll', vis, { passive: true }); parent.addEventListener('resize', vis);
+  parent.addEventListener('scroll', vis, { passive: true, signal: parentListeners.signal });
+  parent.addEventListener('resize', vis, { signal: parentListeners.signal });
 }
 // readouts for the Motion and Cursor sliders
 [['introDur', 's'], ['introLead', 's'], ['parallax', '%'], ['lookTurn', '°'], ['lookTilt', '°'], ['lookBg', '°'], ['lookLight', '°'], ['lookEase', 's']].forEach(([id, u]) => {
@@ -3183,7 +3262,10 @@ function onHeroScroll() {
   const sp = +$('parallax').value;
   pin.style.transform = sp > 0 ? `translate3d(0, ${(-parent.scrollY * sp).toFixed(1)}px, 0)` : '';
 }
-if (parent !== window) { parent.addEventListener('scroll', onHeroScroll, { passive: true }); parent.addEventListener('resize', onHeroScroll); }
+if (parent !== window) {
+  parent.addEventListener('scroll', onHeroScroll, { passive: true, signal: parentListeners.signal });
+  parent.addEventListener('resize', onHeroScroll, { signal: parentListeners.signal });
+}
 $('parallax').addEventListener('input', onHeroScroll);
 
 SETTING_IDS.push('parallax', 'introDur', 'introLead', 'lookOn', 'lookTurn', 'lookTilt', 'lookBg', 'lookLight', 'lookEase');
@@ -3206,8 +3288,8 @@ function startScroll() {
   scrollP = scrollProgress();
   $('kfPos').textContent = Math.round(scrollP * 100) + '%';
   seek(scrollP);
-  parent.addEventListener('scroll', onPageScroll, { passive: true });
-  parent.addEventListener('resize', onPageScroll);
+  parent.addEventListener('scroll', onPageScroll, { passive: true, signal: parentListeners.signal });
+  parent.addEventListener('resize', onPageScroll, { signal: parentListeners.signal });
 }
 function scrollToKey(at) {
   const f = frameEl(), vh = parent.innerHeight, t = scrollTrack();
@@ -3251,6 +3333,7 @@ function mountPanel() {
   // dragged around as one. The section has its own shadow root, so this panel's ids and styles stay separate.
   const d = parent.document;
   const sec = parent.lzDock.add({ id: EMBED_ID, title: EMBED_TITLE, order: { hero: 0.5, sts: 1, pdu: 2, rpp: 3 }[EMBED_ID] ?? 4 });
+  removePanel = sec.remove;
   panelRoot = sec.root;
   const css = d.createElement('style');
   css.textContent = document.querySelector('style:not(#embedStyle)').textContent.replace(/:root/g, ':host') + `

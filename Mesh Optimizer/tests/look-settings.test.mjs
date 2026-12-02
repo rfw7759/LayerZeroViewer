@@ -6,6 +6,48 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { lightingDefaults, shadowDefaults, dofDefaults, aoRangeDefaults, sceneDefaults, breakupDefaults, cameraDefaults, animationDefaults, validateLighting, validateSceneSettings, validateScenePresets, validateAnimationViews } from '../look-settings.js';
+import { viewerOverrideDefaults, validateViewerOverrides, overrideViewerLighting } from '../viewer-overrides.js';
+
+test('global effect controls preserve other lighting and disabling restores each scene', () => {
+  const overrides = Object.freeze({ ...viewerOverrideDefaults });
+  const first = Object.freeze({ ...lightingDefaults, aaMode: 'msaa8', ssaoEnabled: false, dofEnabled: true, exposure: 2.3 });
+  const second = Object.freeze({ ...lightingDefaults, aaMode: 'fxaa', ssaoEnabled: true, dofEnabled: true, dofStrength: 3 });
+  for (const original of [first, second]) {
+    const effective = overrideViewerLighting(original, overrides);
+    const { version, enabled, ...effects } = overrides;
+    assert.deepEqual(effective, { ...original, ...effects });
+    assert.deepEqual(overrideViewerLighting(original, { ...overrides, enabled: false }), original);
+    assert.deepEqual(overrideViewerLighting(original, null), original);
+    assert.notEqual(effective, original);
+  }
+});
+
+test('global render settings reject invalid storage/messages and cannot inject scene properties', () => {
+  for (const invalid of [null, [], { ...viewerOverrideDefaults, version: 2 },
+    { ...viewerOverrideDefaults, aaMode: 'msaa64' }, { ...viewerOverrideDefaults, enabled: 1 },
+    { ...viewerOverrideDefaults, ssaoEnabled: 'true' }, { ...viewerOverrideDefaults, dofEnabled: null },
+    { ...viewerOverrideDefaults, aoStrength: 4 }, { ...viewerOverrideDefaults, aoQuality: 0 },
+    { ...viewerOverrideDefaults, dofMaxBlur: -1 }, { ...viewerOverrideDefaults, aoRangeEnabled: 1 },
+    { ...viewerOverrideDefaults, dofAutoFocus: 'yes' }]) {
+    assert.throws(() => validateViewerOverrides(invalid));
+  }
+  const settings = validateViewerOverrides({ ...viewerOverrideDefaults, exposure: 100, environment: 'other.hdr' });
+  assert.deepEqual(settings, viewerOverrideDefaults);
+  assert.equal(overrideViewerLighting({ exposure: 2 }, settings).exposure, 2);
+});
+
+test('earlier checkbox-only preferences gain full effect controls without losing selected flags', () => {
+  const legacy = { version: 1, enabled: true, aaMode: 'fxaa', ssaoEnabled: false, dofEnabled: true };
+  const migrated = validateViewerOverrides(legacy);
+  assert.deepEqual(migrated, { ...viewerOverrideDefaults, ...legacy });
+  const changed = { ...migrated, aoStrength: 2.2, aoMaxDistance: 0.3, dofStrength: 4, dofAutoFocus: false };
+  const effective = overrideViewerLighting({ ...lightingDefaults, exposure: 2.8 }, changed);
+  assert.equal(effective.aoStrength, 2.2);
+  assert.equal(effective.aoMaxDistance, 0.3);
+  assert.equal(effective.dofStrength, 4);
+  assert.equal(effective.dofAutoFocus, false);
+  assert.equal(effective.exposure, 2.8);
+});
 
 const { createAppServer } = createRequire(import.meta.url)('../desktop/server.js');
 async function start(directory, assetsDirectory) {

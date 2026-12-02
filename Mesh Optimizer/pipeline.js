@@ -809,6 +809,18 @@ export function parseGlb(buffer) {
   return { json, bin: bin || new Uint8Array(0) };
 }
 
+export function serializeGlb(json, bin) {
+  const text = new TextEncoder().encode(JSON.stringify(json));
+  const jsonLength = Math.ceil(text.length / 4) * 4, binLength = Math.ceil(bin.length / 4) * 4;
+  const output = new Uint8Array(28 + jsonLength + binLength), view = new DataView(output.buffer);
+  view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true); view.setUint32(8, output.length, true);
+  view.setUint32(12, jsonLength, true); view.setUint32(16, 0x4e4f534a, true);
+  output.fill(0x20, 20, 20 + jsonLength); output.set(text, 20);
+  view.setUint32(20 + jsonLength, binLength, true); view.setUint32(24 + jsonLength, 0x004e4942, true);
+  output.set(bin, 28 + jsonLength);
+  return output.buffer;
+}
+
 function readAccessorTight(json, bin, ai) {
   const a = json.accessors[ai];
   if (a.sparse) throw new Error('Sparse accessors are not supported');

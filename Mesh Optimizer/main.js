@@ -13,19 +13,23 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { paletteGlb } from './group-materials.js';
+import { readGlbViews, writeGlbViews } from './glb-views.js';
 import { getMaterialFinish } from './pipeline.js';
 import { createDefaultLibrary, newLibraryMaterial, validateMaterialLibrary, libraryBindings, materialGroupName, roughnessBreakupDefaults } from './material-library.js';
 import { lightingDefaults, shadowDefaults, dofDefaults, aoRangeDefaults, validateLighting, validateAnimationViews, settingsRequest } from './look-settings.js';
 import { createScenePreview } from './scene-preview.js';
 import { createPreviewLight } from './soft-shadows.js';
 import { loadPreviewTexture, getPreviewAssetBytes, rememberPreviewAsset, setPreviewAssetSources, getPreviewAssetSources, snapshotPreviewAssets } from './preview-assets.js';
-import { buildProjectZip, readProjectZip, projectAssets } from './project-bundle.js';
+import { buildModelZip, buildSceneZip, readBundleZip, projectAssets } from './project-bundle.js';
 import { createRoughnessBreakup } from './roughness-breakup.js';
 import { createAnimationPreview } from './animation-preview.js';
 import { DepthOfFieldPass } from './dof-preview.js';
 import { createAoRange } from './ao-preview.js';
+import { validateViewerOverrides, overrideViewerLighting } from './viewer-overrides.js';
+import { createViewerActivity } from './viewer-activity.js';
 
 const $ = (id) => document.getElementById(id);
+let invalidatePreview = () => {};
 
 // ---------- three.js preview ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false });
@@ -63,6 +67,7 @@ async function loadEnvironment(throwOnError = false) {
     if (hdr) hdr.dispose();
     pmrem.dispose();
     $('reloadEnvironment').disabled = false;
+    invalidatePreview();
   }
 }
 $('reloadEnvironment').addEventListener('click', () => loadEnvironment());
@@ -255,8 +260,10 @@ function readLighting() {
   }
   return validateLighting({ version: 1, lighting });
 }
+let viewerOverrides = null, viewerBaseLighting = null;
 function applyLighting(saved) {
-  const { lighting } = validateLighting(saved);
+  viewerBaseLighting = validateLighting(saved);
+  const lighting = overrideViewerLighting(viewerBaseLighting.lighting, viewerOverrides);
   for (const [key, value] of Object.entries(lighting)) {
     if (typeof value === 'boolean') $(key).checked = value; else $(key).value = value;
   }
@@ -272,6 +279,12 @@ function applyLighting(saved) {
   updateLighting();
   updateAntiAliasing();
   resizePostprocessing();
+}
+export function setViewerOverrides(value) {
+  viewerOverrides = validateViewerOverrides(value);
+  applyLighting(viewerBaseLighting || readLighting());
+  invalidatePreview();
+  return { aaMode: $('aaMode').value, ssaoEnabled: $('ssaoEnabled').checked, dofEnabled: $('dofEnabled').checked };
 }
 async function loadLighting() {
   try {
@@ -338,6 +351,7 @@ const animation = createAnimationPreview(root, uniforms, {
   pauseClips(paused) { if (mixer) mixer.timeScale = paused ? 0 : 1; },
   visibilityChanged() { for (const [object, row] of outlinerRows) row.classList.toggle('off', !animation.model.isVisible(object)); },
   boundsChanged() {
+    invalidatePreview();
     modelBox.copy(animation.model.getBounds());
     if (!modelBox.isEmpty()) {
       modelRadius = modelBox.getBoundingSphere(new THREE.Sphere()).radius || 1;
@@ -355,9 +369,35 @@ window.__preview = { scene, root, camera, renderer, uniforms, controls, backdrop
   animation,
   lighting: { hdrRotation, key: previewLight, get ssao() { return ssao; }, get dof() { return dof; }, get composer() { return composer; }, get fxaa() { return fxaa; } } };
 
-(function loop() {
-  requestAnimationFrame(loop);
-  controls.update();
+let frameRequest = 0, drawing = false;
+function syncRenderActivity() {
+  if (!viewerActivity.active || document.hidden) {
+    cancelAnimationFrame(frameRequest); frameRequest = 0;
+    return root.children.length ? captureViewerState() : null;
+  } else if (!frameRequest && !drawing) {
+    clock.getDelta();
+    frameRequest = requestAnimationFrame(loop);
+  }
+}
+const viewerActivity = createViewerActivity(syncRenderActivity);
+let dirty = true;
+invalidatePreview = () => { dirty = true; syncRenderActivity(); };
+controls.addEventListener('change', () => invalidatePreview());
+for (const type of ['input', 'change', 'click']) document.addEventListener(type, () => invalidatePreview());
+if (viewerActivity.managed && matchMedia('(any-pointer: coarse)').matches) {
+  controls.touches.ONE = null;
+  controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+  renderer.domElement.style.touchAction = 'pan-y';
+}
+addEventListener('pagehide', (event) => {
+  if (!event.persisted) { renderer.dispose(); renderer.forceContextLoss(); }
+});
+document.addEventListener('visibilitychange', syncRenderActivity);
+function loop() {
+  frameRequest = 0;
+  if (!viewerActivity.active || document.hidden) return;
+  drawing = true; dirty = false;
+  const controlsChanged = controls.update();
   if (mixer) mixer.update(clock.getDelta()); else clock.getDelta();
   animation.frame(performance.now());
   if (!composer) createPostprocessing();
@@ -368,12 +408,18 @@ window.__preview = { scene, root, camera, renderer, uniforms, controls, backdrop
   dof.update(dofSettings, modelRadius, controls.target, renderer.getPixelRatio());
   if ($('wire').checked || uniforms.uExplode.value !== 0) dof.enabled = false;
   composer.render();
-})();
+  if (root.children.length) viewerActivity.rendered();
+  drawing = false;
+  if (!viewerActivity.managed || dirty || controlsChanged || animation.transitioning || mixer && mixer.timeScale !== 0) syncRenderActivity();
+  else viewerActivity.poster(renderer.domElement, captureViewerState());
+}
+syncRenderActivity();
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   resizePostprocessing();
+  invalidatePreview();
 });
 
 // wireframe toggle: applies to the injected shader materials and any GLTF materials in the scene
@@ -539,7 +585,7 @@ addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('dropHint
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
   e.preventDefault(); depth = 0; $('dropHint').hidden = true;
-  if ($('loadTab').getAttribute('aria-selected') === 'true') loadExistingGlb(e.dataTransfer.files);
+  if ($('loadTab').getAttribute('aria-selected') === 'true') loadExistingGlb(e.dataTransfer.files, e.target.closest?.('#loadSceneDrop') ? 'scene' : 'model');
   else takeFiles(e.dataTransfer.files);
 });
 
@@ -653,7 +699,16 @@ async function onWorkerMessage(e) {
     $('dlBin').style.display = lastBin ? '' : 'none';
     renderDetail(m.info);
     $('results').hidden = false;
-    try { await showGlb(lastGlb); }
+    try {
+      const embedded = readGlbViews(lastGlb);
+      if (embedded && loadedModelName !== embedded.models[0].name) {
+        animation.setViews({ version: 1, models: [
+          ...animation.viewDocument.models.filter((model) => model.name.toLowerCase() !== embedded.models[0].name.toLowerCase()),
+          ...embedded.models,
+        ] });
+      }
+      await showGlb(lastGlb, embedded?.models[0].name || srcFile.name);
+    }
     catch (error) {
       $('stage').textContent = 'Preview failed: ' + error.message;
       log($('stage').textContent); $('exportProject').disabled = true;
@@ -964,40 +1019,50 @@ function download(buffer, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-$('dlGlb').addEventListener('click', () => {
-  if (!lastGlb) return;
+async function exportGlb() {
+  const status = $('stage');
+  status.classList.remove('error');
   try {
-    const output = lastBin ? lastGlb : paletteGlb(lastGlb, palette, activeBindings, resultKind === 'fbx');
+    if (busy) throw new Error('Wait until the current operation finishes.');
+    if (!lastGlb || !animation.model.loaded) throw new Error('Load or optimize a model first.');
+    await animation.waitForSave();
+    const model = lastBin ? lastGlb : paletteGlb(lastGlb, palette, activeBindings, resultKind === 'fbx');
+    const output = writeGlbViews(model, animation.views);
     $('sOut').textContent = (output.byteLength / 1e6).toFixed(2) + ' MB';
     download(output, baseName + (lastBin ? '-web.glb' : '-opt.glb'));
+    status.textContent = `GLB downloaded with ${animation.views.models[0].views.length} saved animation views.`;
   } catch (error) {
-    $('stage').textContent = 'Export failed: ' + error.message;
-    log('Export failed: ' + error.message);
+    status.textContent = 'Export failed: ' + error.message; status.classList.add('error');
+    log(status.textContent);
   }
-});
+}
+$('dlGlb').addEventListener('click', exportGlb);
 $('dlBin').addEventListener('click', () => lastBin && download(lastBin, baseName + '-web.pieces.bin'));
 
 export const ready = Promise.all([environmentReady, lightingReady, libraryLoad, scenePreview.ready, animation.ready]);
 
-async function loadExistingGlb(files) {
-  const status = $('loadStatus');
+async function loadExistingGlb(files, kind = 'model') {
+  const status = $(kind === 'scene' ? 'loadSceneStatus' : 'loadStatus');
   if (busy) { status.textContent = 'Wait for the current operation to finish.'; return; }
-  if (files.length !== 1 || !/\.(glb|zip)$/i.test(files[0].name)) {
-    status.textContent = 'Choose exactly one project .zip or .glb file.'; status.classList.add('error'); return;
+  if (files.length !== 1 || !(kind === 'scene' ? /\.zip$/i : /\.(glb|zip)$/i).test(files[0].name)) {
+    status.textContent = kind === 'scene' ? 'Choose exactly one scene/lighting .zip file.' : 'Choose exactly one model/animations .zip or .glb file.';
+    status.classList.add('error'); return;
   }
   busy = true;
-  status.classList.remove('error'); status.textContent = 'Loading model or project without optimization...';
-  $('pickGlb').disabled = $('run').disabled = $('exportProject').disabled = true;
+  status.classList.remove('error'); status.textContent = `Loading ${kind} bundle...`;
+  $('pickGlb').disabled = $('pickScene').disabled = $('run').disabled = $('exportProject').disabled = $('exportScene').disabled = true;
   try {
     await ready;
     const file = files[0], bytes = await file.arrayBuffer();
     if (/\.zip$/i.test(file.name)) {
-      await loadProjectArchive(new Uint8Array(bytes));
-      const count = animation.views.models[0].views.length;
-      status.textContent = `${file.name} reopened with ${count} saved views, current pose, camera, materials, lighting, scene looks and assets. Export a new ZIP to keep further edits.`;
+      await loadProjectArchive(new Uint8Array(bytes), kind);
+      status.textContent = kind === 'scene'
+        ? `${file.name} loaded: lighting, scene, assets and default camera updated. Model, materials and saved views unchanged.`
+        : `${file.name} loaded with ${animation.views.models[0].views.length} saved views. Lighting, scene and default camera unchanged.`;
       return;
     }
-    await showGlb(bytes, file.name, (gltf) => {
+    const embedded = readGlbViews(bytes);
+    await showGlb(bytes, embedded?.models[0].name || file.name, (gltf) => {
       const entries = new Map(palette.map((entry) => [entry.name, { ...entry }]));
       gltf.scene.traverse((object) => {
         if (!object.isMesh) return;
@@ -1010,6 +1075,10 @@ async function loadExistingGlb(files) {
             useGlobalRoughness: mat.userData.useGlobalRoughness ?? entries.get(name)?.useGlobalRoughness ?? true });
         }
       });
+      if (embedded) animation.setViews({ version: 1, models: [
+        ...animation.viewDocument.models.filter((model) => model.name.toLowerCase() !== embedded.models[0].name.toLowerCase()),
+        ...embedded.models,
+      ] });
       palette = validateMaterialLibrary({ version: 1, materials: [...entries.values()], roughnessBreakup: roughnessBreakupSettings }).materials;
     });
     srcFile = file; srcKind = resultKind = 'glb'; baseName = file.name.replace(/\.glb$/i, '');
@@ -1021,12 +1090,13 @@ async function loadExistingGlb(files) {
     $('results').hidden = true; $('rerun').disabled = true;
     $('drop').querySelector('strong').textContent = file.name;
     $('drop').querySelector('span').textContent = 'Loaded directly. Optimize only if you want to process it again.';
-    status.textContent = `${file.name} loaded (${(bytes.byteLength / 1e6).toFixed(2)} MB). Geometry was not changed.`;
+    status.textContent = `${file.name} loaded (${(bytes.byteLength / 1e6).toFixed(2)} MB). Geometry was not changed.`
+      + (embedded ? ` Restored ${embedded.models[0].views.length} embedded animation views.` : '');
   } catch (error) {
     status.textContent = 'Load failed: ' + error.message;
     status.classList.add('error'); log(status.textContent);
   } finally {
-    busy = false; $('pickGlb').disabled = false; $('run').disabled = !srcFile;
+    busy = false; $('pickGlb').disabled = $('pickScene').disabled = $('exportScene').disabled = false; $('run').disabled = !srcFile;
     $('exportProject').disabled = !animation.model.loaded;
   }
 }
@@ -1035,41 +1105,46 @@ $('loadFile').addEventListener('change', (event) => {
   const files = Array.from(event.target.files); event.target.value = '';
   if (files.length) loadExistingGlb(files);
 });
+$('pickScene').addEventListener('click', () => $('loadSceneFile').click());
+$('loadSceneFile').addEventListener('change', (event) => {
+  const files = Array.from(event.target.files); event.target.value = '';
+  if (files.length) loadExistingGlb(files, 'scene');
+});
 
-$('exportProject').addEventListener('click', async () => {
+async function exportBundle(kind) {
   const status = $('exportStatus');
-  $('exportProject').disabled = true;
-  status.classList.remove('error'); status.textContent = 'Packaging current model, settings and viewer...';
+  $('exportProject').disabled = $('exportScene').disabled = true;
+  status.classList.remove('error'); status.textContent = `Packaging ${kind} ZIP...`;
   try {
-    if (busy || !lastGlb || !animation.model.loaded) throw new Error('Wait until a model has finished loading.');
-    if (!$('roughnessBreakupScale').reportValidity()) throw new Error('Texture scale must be between 0.05 and 50.');
+    if (busy) throw new Error('Wait until the current operation finishes.');
+    if (kind === 'model' && (!lastGlb || !animation.model.loaded)) throw new Error('Load or optimize a model first.');
+    if (kind === 'model' && !$('roughnessBreakupScale').reportValidity()) throw new Error('Texture scale must be between 0.05 and 50.');
     await ready;
-    const look = captureEditorLook();
-    const snapshot = {
-      format: 'layerzero-viewer-project', version: 1, name: look.name.trim(),
-      model: { name: loadedModelName, file: 'model.glb', pieces: lastBin ? 'model.pieces.bin' : null },
-      assets: projectAssets, lighting: look.lighting, materials: look.materials, scene: look.scene,
-      animation: { current: look.current, views: animation.views },
-      preview: { wireframe: look.wireframe },
-    };
-    const model = lastBin ? lastGlb : paletteGlb(lastGlb, palette, activeBindings, resultKind === 'fbx');
-    const assets = Object.fromEntries(Object.keys(projectAssets).map((key) => [key,
-      getPreviewAssetBytes({ environment: 'light.hdr', backdrop: 'psych.fbx', breakup: 'breakup.jpg' }[key])]));
-    const response = await fetch('./api/runtime');
-    if (!response.ok) throw new Error(`Viewer runtime list could not be loaded (${response.status}).`);
-    const paths = await response.json(), runtime = {};
-    await Promise.all(paths.map(async (path) => {
-      const file = await fetch('./' + path);
-      if (!file.ok) throw new Error(`Viewer file could not be loaded: ${path} (${file.status}).`);
-      runtime[path] = new Uint8Array(await file.arrayBuffer());
-    }));
-    const zip = buildProjectZip(snapshot, new Uint8Array(model), assets, runtime, lastBin ? new Uint8Array(lastBin) : null);
-    download(zip, (snapshot.name.replace(/[^a-zA-Z0-9_-]+/g, '-') || 'viewer-project') + '.zip');
-    status.textContent = `Project ZIP downloaded (${(zip.byteLength / 1e6).toFixed(1)} MB). Extract it into the website and configure viewer/projects.json.`;
+    if (kind === 'model') await animation.waitForSave();
+    const name = $(kind === 'scene' ? 'sceneBundleName' : 'projectName').value.trim();
+    let zip;
+    if (kind === 'model') {
+      const model = writeGlbViews(lastBin ? lastGlb : paletteGlb(lastGlb, palette, activeBindings, resultKind === 'fbx'), animation.views);
+      zip = buildModelZip({
+        format: 'layerzero-model', version: 1, name,
+        model: { name: loadedModelName, file: 'model.glb', pieces: lastBin ? 'model.pieces.bin' : null },
+        materials: { version: 1, materials: structuredClone(palette), roughnessBreakup: { ...roughnessBreakupSettings } },
+        animation: { current: { pose: animation.model.pose, hidden: animation.model.hidden() }, views: animation.views },
+        preview: { wireframe: $('wire').checked },
+      }, new Uint8Array(model), lastBin ? new Uint8Array(lastBin) : null);
+    } else {
+      const assets = Object.fromEntries(Object.entries(projectAssets).map(([key, path]) => [key, getPreviewAssetBytes(path.split('/').pop())]));
+      zip = buildSceneZip({ format: 'layerzero-scene', version: 1, name, assets: projectAssets,
+        lighting: readLighting(), scene: { current: scenePreview.settings, looks: scenePreview.presets } }, assets);
+    }
+    download(zip, (name.replace(/[^a-zA-Z0-9_-]+/g, '-') || 'viewer') + '-' + kind + '.zip');
+    status.textContent = `${kind === 'model' ? 'Model/animations' : 'Scene/lighting'} ZIP downloaded (${(zip.byteLength / 1e6).toFixed(1)} MB). Load it independently in Mesh Optimizer or the Home Page 3D ZIP loader.`;
   } catch (error) {
     status.textContent = 'Export failed: ' + error.message; status.classList.add('error'); log(status.textContent);
-  } finally { $('exportProject').disabled = !animation.model.loaded; }
-});
+  } finally { $('exportProject').disabled = !animation.model.loaded; $('exportScene').disabled = false; }
+}
+$('exportProject').addEventListener('click', () => exportBundle('model'));
+$('exportScene').addEventListener('click', () => exportBundle('scene'));
 
 function captureEditorLook() {
   return {
@@ -1098,8 +1173,9 @@ async function reloadProjectAssets(sources) {
   try { await loadEnvironment(true); await scenePreview.reloadAssets(); }
   finally { setPreviewAssetSources(previous); }
 }
-async function loadProjectArchive(bytes) {
-  const archive = readProjectZip(bytes);
+async function loadProjectArchive(bytes, kind) {
+  const archive = readBundleZip(bytes, kind);
+  animation.cancel();
   const previous = {
     look: captureEditorLook(), assets: snapshotPreviewAssets(), name: loadedModelName,
     renderedModel: lastGlb && animation.model.loaded
@@ -1107,17 +1183,24 @@ async function loadProjectArchive(bytes) {
     metadata: { srcFile, srcKind, resultKind, baseName, lastGlb, lastBin, activeBindings, canRepack },
   };
   try {
-    const sources = Object.fromEntries(Object.entries(projectAssets).map(([key, path]) => [path.split('/').pop(), archive.assets[key]]));
-    await reloadProjectAssets(sources);
-    await openProject(archive.project, archive.model, archive.pieces);
+    if (kind === 'scene') {
+      const sources = Object.fromEntries(Object.entries(projectAssets).map(([key, path]) => [path.split('/').pop(), archive.assets[key]]));
+      await reloadProjectAssets(sources);
+      applyLighting(archive.project.lighting);
+      scenePreview.setPresets(archive.project.scene.looks);
+      scenePreview.applySettings(archive.project.scene.current);
+      $('sceneBundleName').value = archive.project.name;
+    } else {
+      await openProject({ ...archive.project, lighting: previous.look.lighting, scene: previous.look.scene }, archive.model, archive.pieces);
+    }
   } catch (error) {
     try {
-      await reloadProjectAssets(previous.assets);
+      if (kind === 'scene') await reloadProjectAssets(previous.assets);
       applyEditorLook(previous.look);
-      if (previous.renderedModel) {
+      if (kind === 'model' && previous.renderedModel) {
         await showGlb(previous.renderedModel, previous.name);
         animation.applyState(previous.look.current);
-      } else {
+      } else if (kind === 'model') {
         previewLight.clearModel(); root.clear(); mixer = null;
         animation.setModel(new THREE.Group(), '');
         outlinerRows.clear(); $('tree').replaceChildren(); $('outliner').hidden = true;
@@ -1135,12 +1218,13 @@ async function loadProjectArchive(bytes) {
     }
     throw error;
   }
+  if (kind === 'scene') return;
   if (worker) { worker.terminate(); worker = null; }
   canRepack = false; mtlFile = null; textureFiles = [];
   $('format').value = 'portable'; $('format').querySelector('[value="viewer"]').disabled = true;
   $('results').hidden = true; $('rerun').disabled = true;
   $('drop').querySelector('strong').textContent = archive.project.name;
-  $('drop').querySelector('span').textContent = 'Reopened project. Continue editing or export a new ZIP.';
+  $('drop').querySelector('span').textContent = 'Loaded model/animations. Lighting and scene kept separately.';
 }
 export async function openProject(project, bytes, pieces = null) {
   await ready;
@@ -1159,5 +1243,16 @@ export async function openProject(project, bytes, pieces = null) {
   $('wire').checked = project.preview.wireframe; setWireframe(project.preview.wireframe);
   $('projectName').value = project.name;
 }
-export function loadProjectView(index) { animation.loadView(index); }
+export function loadProjectView(index) { animation.loadView(index); invalidatePreview(); }
 export function onProjectView(callback) { animation.onViewLoaded(callback); }
+function captureViewerState() {
+  return { pose: animation.model.pose, hidden: animation.model.hidden(), camera: scenePreview.captureCamera() };
+}
+export function restoreViewerState() {
+  const state = viewerActivity.resumeState;
+  if (!state) return false;
+  animation.applyState(state);
+  scenePreview.setCamera(state.camera);
+  invalidatePreview();
+  return true;
+}

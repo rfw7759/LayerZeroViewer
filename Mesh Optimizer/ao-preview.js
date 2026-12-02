@@ -1,6 +1,9 @@
 import * as THREE from './vendor/three.module.js';
 
-export function createAoRange(pass, backdrop) {
+export function createAoRange(pass, backdrop, isBackdrop = (object) => {
+  for (let node = object; node; node = node.parent) if (node === backdrop) return true;
+  return false;
+}) {
   const uniforms = {
     uAoApplyRange: { value: false }, uAoRangeEnabled: { value: false }, uAoFloorOnly: { value: false },
     uAoDepth: { value: pass.normalRenderTarget.depthTexture }, uAoNormal: { value: pass.normalRenderTarget.texture },
@@ -19,9 +22,7 @@ export function createAoRange(pass, backdrop) {
   });
   pass.normalMaterial = normalMaterial;
   normalMaterial.onBeforeRender = function (renderer, scene, camera, geometry, object, group) {
-    let isBackdrop = false;
-    for (let node = object; node; node = node.parent) if (node === backdrop) { isBackdrop = true; break; }
-    this.uniforms.opacity.value = Number(isBackdrop);
+    this.uniforms.opacity.value = Number(isBackdrop(object));
     this.uniformsNeedUpdate = true;
   };
   Object.assign(pass.copyMaterial.uniforms, uniforms);

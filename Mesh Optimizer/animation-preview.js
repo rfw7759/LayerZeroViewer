@@ -8,6 +8,7 @@ const ease = (t) => t * t * (3 - 2 * t);
 export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
   const model = createModelAnimation(root, uniforms);
   let viewDocument = { version: 1, models: [] }, modelName = '', persistenceReady = false, saving = false;
+  let pendingSave = Promise.resolve(null);
   let tween = null, cameraBase = null, activeView = null;
   const fields = [];
   function message(text, error = false) {
@@ -27,9 +28,11 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
   function refresh() { for (const update of fields) update(); }
   function setPose(pose) { model.apply(normalized(pose)); poseChanged(); refresh(); }
   function cancel() {
+    const transitioning = tween !== null;
     if (tween?.cameraTo) cameraTools.apply({ ...cameraTools.capture(), cameraAutoClip: tween.cameraFrom.cameraAutoClip });
     tween = null;
     callbacks.pauseClips(model.active);
+    if (transitioning) renderViews();
   }
   cameraTools.controls.addEventListener('start', cancel);
   function section(title) {
@@ -95,7 +98,7 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
   let viewLoaded = () => {};
   function loadView(view) {
     let camera = view.camera;
-    if (camera) { if (!cameraBase) cameraBase = cameraTools.capture(); }
+    if (camera) { $('animationSaveCamera').checked = true; if (!cameraBase) cameraBase = cameraTools.capture(); }
     else if (cameraBase) { camera = cameraBase; cameraBase = null; }
     const missing = model.setHidden(view.hidden);
     callbacks.visibilityChanged();
@@ -111,6 +114,7 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
     tween = { from: model.pose, to: normalized(pose), started: performance.now(),
       duration: model.pose.transitionSeconds * 1000, cameraFrom: camera ? cameraTools.capture() : null, cameraTo: camera };
     callbacks.pauseClips(true);
+    renderViews();
   }
   function viewsForModel() { return viewDocument.models.find((entry) => entry.name.toLowerCase() === modelName.toLowerCase())?.views || []; }
   function renderViews() {
@@ -120,12 +124,16 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
       for (const [text, action] of [[view.name, 'load'], ['Update', 'update'], ['Delete', 'delete']]) {
         const button = window.document.createElement('button'); button.type = 'button'; button.textContent = text;
         button.setAttribute('aria-label', `${action} view ${view.name}`);
-        button.disabled = saving || !persistenceReady || !model.loaded;
+        button.disabled = saving || !persistenceReady || !model.loaded || action === 'update' && tween !== null;
         if (action !== 'load') button.style.flex = '0';
         else { button.style.minWidth = '0'; button.style.overflow = 'hidden'; button.style.textOverflow = 'ellipsis'; button.title = view.name; }
         button.addEventListener('click', () => {
           if (action === 'delete') return saveViews(viewsForModel().filter((entry) => entry.name !== view.name), `Deleted view: ${view.name}`);
-          if (action === 'update') return saveViews(viewsForModel().map((entry) => entry.name === view.name ? capture(view.name) : entry), `Updated view: ${view.name}`);
+          if (action === 'update') {
+            const updated = capture(view.name);
+            return saveViews(viewsForModel().map((entry) => entry.name === view.name ? updated : entry),
+              `Updated view: ${view.name}` + (updated.camera ? '' : ' (camera excluded)'));
+          }
           loadView(view);
         });
         row.append(button);
@@ -133,22 +141,25 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
       list.append(row);
     }
     if (!list.children.length) list.textContent = modelName ? 'No saved views for this model.' : 'Import a model to use saved views.';
-    $('saveAnimationView').disabled = !persistenceReady || saving || !model.loaded;
+    $('saveAnimationView').disabled = !persistenceReady || saving || !model.loaded || tween !== null;
   }
   function capture(name) {
     return { name, pose: model.pose, hidden: model.hidden(), camera: $('animationSaveCamera').checked ? cameraTools.capture() : null };
   }
-  async function saveViews(views, text) {
+  function saveViews(views, text) {
     if (!persistenceReady || saving || !model.loaded) return;
     saving = true; renderViews();
-    try {
-      const models = viewDocument.models.filter((entry) => entry.name.toLowerCase() !== modelName.toLowerCase());
-      if (views.length) models.push({ name: modelName, views });
-      const next = validateAnimationViews({ version: 1, models });
-      await settingsRequest('views', next); viewDocument = next;
-      message(text);
-    } catch (error) { message('Views save failed: ' + error.message, true); }
-    finally { saving = false; renderViews(); }
+    pendingSave = (async () => {
+      try {
+        const models = viewDocument.models.filter((entry) => entry.name.toLowerCase() !== modelName.toLowerCase());
+        if (views.length) models.push({ name: modelName, views });
+        const next = validateAnimationViews({ version: 1, models });
+        await settingsRequest('views', next); viewDocument = next;
+        message(text);
+        return null;
+      } catch (error) { message('Views save failed: ' + error.message, true); return error; }
+      finally { saving = false; renderViews(); }
+    })();
   }
   $('saveAnimationView').addEventListener('click', () => {
     const name = $('animationViewName').value.trim();
@@ -156,7 +167,7 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
     const views = viewsForModel(), existing = views.findIndex((view) => view.name.toLowerCase() === name.toLowerCase());
     const next = [...views], view = capture(name);
     if (existing < 0) next.push(view); else next[existing] = view;
-    saveViews(next, `Saved view: ${name}`);
+    saveViews(next, `Saved view: ${name}` + (view.camera ? '' : ' (camera excluded)'));
   });
   $('resetAnimation').addEventListener('click', () => {
     model.setHidden([]); callbacks.visibilityChanged();
@@ -172,10 +183,13 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
   renderViews();
   return {
     model, ready, cancel,
+    get transitioning() { return tween !== null; },
+    async waitForSave() { const error = await pendingSave; if (error) throw error; },
     get views() { return { version: 1, models: [{ name: modelName, views: structuredClone(viewsForModel()) }] }; },
     get viewDocument() { return structuredClone(viewDocument); },
     setViews(value) {
       viewDocument = validateAnimationViews(value);
+      if (!saving) pendingSave = Promise.resolve(null);
       persistenceReady = true; renderViews();
     },
     applyState(state) {
@@ -193,6 +207,7 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
     },
     onViewLoaded(callback) { viewLoaded = callback; },
     setModel(object, name) {
+      if (!saving) pendingSave = Promise.resolve(null);
       cancel(); cameraBase = null; activeView = null; modelName = name;
       model.setModel(object);
       poseChanged();
@@ -226,7 +241,7 @@ export function createAnimationPreview(root, uniforms, cameraTools, callbacks) {
       if (tween.cameraTo) cameraTools.apply(interpolateCamera(tween.cameraFrom, tween.cameraTo, progress === 1 ? 1 : t));
       if (progress === 1) {
         const warning = tween.warning || '';
-        model.apply(tween.to); tween = null; poseChanged(); refresh();
+        model.apply(tween.to); tween = null; poseChanged(); refresh(); renderViews();
         message((activeView ? `Loaded view: ${activeView}` : 'Pose transition complete.') + warning, !!warning);
         if (activeView) viewLoaded(viewsForModel().findIndex((view) => view.name === activeView));
       }

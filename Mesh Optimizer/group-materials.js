@@ -1,4 +1,4 @@
-import { getMaterialFinish, parseGlb } from './pipeline.js';
+import { getMaterialFinish, parseGlb, serializeGlb } from './pipeline.js';
 import { materialGroupName, libraryBindings } from './material-library.js';
 export { materialGroupName } from './material-library.js';
 
@@ -125,20 +125,5 @@ export function paletteGlb(buffer, palette, bindings = null, defaultUnmatched = 
   const { json, bin } = parseGlb(buffer);
   if (bindings === null) applyPalette(json, palette);
   else applyMaterialLibrary(json, palette, bindings, defaultUnmatched);
-  const text = new TextEncoder().encode(JSON.stringify(json));
-  const jsonLength = Math.ceil(text.length / 4) * 4;
-  const binLength = Math.ceil(bin.length / 4) * 4;
-  const output = new Uint8Array(28 + jsonLength + binLength);
-  const view = new DataView(output.buffer);
-  view.setUint32(0, 0x46546c67, true);
-  view.setUint32(4, 2, true);
-  view.setUint32(8, output.length, true);
-  view.setUint32(12, jsonLength, true);
-  view.setUint32(16, 0x4e4f534a, true);
-  output.fill(0x20, 20, 20 + jsonLength);
-  output.set(text, 20);
-  view.setUint32(20 + jsonLength, binLength, true);
-  view.setUint32(24 + jsonLength, 0x004e4942, true);
-  output.set(bin, 28 + jsonLength);
-  return output.buffer;
+  return serializeGlb(json, bin);
 }

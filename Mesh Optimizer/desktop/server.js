@@ -29,7 +29,7 @@ const MIME = {
 const FILES = [
   'index.html', 'styles.css', 'main.js', 'fbx-import.js', 'group-materials.js', 'material-library.js', 'worker.js', 'pipeline.js',
   'look-settings.js', 'scene-preview.js', 'animation-model.js', 'animation-preview.js', 'soft-shadows.js', 'dof-preview.js', 'ao-preview.js', 'preview-assets.js', 'roughness-breakup.js',
-  'bootstrap.js', 'project-bundle.js', 'assets/psych.fbx', 'assets/breakup.jpg',
+  'bootstrap.js', 'project-bundle.js', 'viewer-overrides.js', 'viewer-activity.js', 'glb-views.js', 'assets/psych.fbx', 'assets/breakup.jpg',
   'vendor/three.module.js', 'vendor/meshopt_encoder.js', 'vendor/meshopt_simplifier.js',
   'vendor/addons/controls/OrbitControls.js', 'vendor/addons/loaders/GLTFLoader.js',
   'vendor/addons/libs/meshopt_decoder.module.js', 'vendor/addons/loaders/RGBELoader.js', 'assets/light.hdr',

@@ -1,5 +1,17 @@
 import { configureProjectViewers } from './viewer/project-loader.js';
+import { setupViewerSettings } from './viewer/viewer-settings.js';
+import { setupViewerScheduler, isCurrentViewerMessage } from './viewer/viewer-scheduler.js';
 
+setupViewerSettings(document);
+const viewerActivity = setupViewerScheduler(document);
+let earlyHeroMessage = null;
+const rememberHeroStartup = (event) => {
+  const frame = document.querySelector('.opener iframe[data-viewer]');
+  if (frame && event.origin === location.origin && event.source === frame.contentWindow && event.data?.source === 'lz-viewer'
+    && isCurrentViewerMessage(frame, event.data)
+    && ['progress', 'ready', 'error'].includes(event.data.status)) earlyHeroMessage = { source: event.source, data: event.data, url: frame.src };
+};
+window.addEventListener('message', rememberHeroStartup);
 try { await configureProjectViewers(document, location.href); }
 catch (error) {
   const notice = document.createElement('p');
@@ -60,14 +72,17 @@ catch (error) {
     const armStall = () => { clearTimeout(stall); stall = setTimeout(() => (document.hidden ? armStall() : fallback()), STALL_MS); };
     if (!frame) open();
     else {
-      window.addEventListener('message', (e) => {
-        if (done || !e.data || e.data.source !== 'lz-viewer' || e.source !== frame.contentWindow) return;
+      const receive = (e) => {
+        if (done || !e.data || e.data.source !== 'lz-viewer' || e.source !== frame.contentWindow || !isCurrentViewerMessage(frame, e.data)) return;
         if (e.data.status === 'progress') { setFill(e.data.value); armStall(); }
         else if (e.data.status === 'ready') { done = true; clearTimeout(stall); setFill(1); open(); }
         else if (e.data.status === 'error') fallback();
-      });
+      };
+      window.addEventListener('message', receive);
       if (document.createElement('canvas').getContext('webgl2')) armStall(); else fallback();
+      if (earlyHeroMessage?.url === frame.src) receive(earlyHeroMessage);
     }
+    window.removeEventListener('message', rememberHeroStartup); earlyHeroMessage = null;
   }
 
   // 01 Opener (Figma 304:5031), desktop: the stage pins for --pin of scrolling while the full-screen
@@ -969,7 +984,7 @@ catch (error) {
       if (!frame || !menu) return null;
       const buttons = [...menu.querySelectorAll('[data-view]')];
       const index = Math.max(0, buttons.findIndex((b) => b.getAttribute('aria-pressed') === 'true'));
-      return { el, media, frame, menu, buttons, index, elapsed: 0, ready: false, failed: false, visible: false, stall: 0 };
+      return { el, media, frame, menu, buttons, index, elapsed: 0, ready: false, rendered: false, failed: false, visible: false, stall: 0 };
     })
     .filter(Boolean);
   if (products.length) {
@@ -983,7 +998,7 @@ catch (error) {
     const post = (p) => {
       if (p.ready && p.buttons.length) p.frame.contentWindow.postMessage({ source: 'lz-page', cmd: 'view', index: p.index }, location.origin);
     };
-    const select = (p, i) => { p.index = i; p.elapsed = 0; paint(p); post(p); };
+    const select = (p, i) => { viewerActivity.forgetState(p.frame); viewerActivity.activate(p.frame); p.index = i; p.elapsed = 0; paint(p); post(p); };
     const fail = (p) => {
       if (p.failed) return;
       p.failed = true; p.ready = false;
@@ -995,7 +1010,8 @@ catch (error) {
 
     // Timer: one rAF loop, running only while some loaded product is on screen.
     let raf = 0, last = 0;
-    const running = (p) => p.ready && p.visible && p.buttons.length > 1 && !p.hovering && !document.hidden && !still;
+    const running = (p) => p.ready && p.visible && p.frame.dataset.viewerActive === 'true'
+      && p.buttons.length > 1 && !p.hovering && !document.hidden && !still;
     const tick = (now) => {
       const dt = Math.min(100, now - last); // no leap after a stalled frame
       last = now;
@@ -1011,6 +1027,11 @@ catch (error) {
     };
     const kick = () => { if (!raf && products.some(running)) { last = performance.now(); raf = requestAnimationFrame(tick); } };
     document.addEventListener('visibilitychange', kick);
+    document.addEventListener('vieweractivitychange', kick);
+    document.addEventListener('viewerevicted', (event) => {
+      const p = products.find((p) => p.frame === event.detail.frame);
+      if (p) { p.ready = p.rendered = false; p.media.classList.remove('is-live'); }
+    });
 
     products.forEach((p) => {
       paint(p);
@@ -1027,14 +1048,17 @@ catch (error) {
     window.addEventListener('message', (e) => {
       if (!e.data || e.data.source !== 'lz-viewer') return;
       const p = products.find((x) => !x.failed && x.frame.contentWindow === e.source);
-      if (!p) return;
+      if (!p || e.origin !== location.origin || !isCurrentViewerMessage(p.frame, e.data)) return;
       if (e.data.status === 'progress') {
         clearTimeout(p.stall);
+      } else if (e.data.status === 'rendered') {
+        p.rendered = true;
+        if (p.ready) p.media.classList.add('is-live');
       } else if (e.data.status === 'ready' && !p.ready) {
         clearTimeout(p.stall);
         p.ready = true;
-        p.media.classList.add('is-live');
-        post(p); // in case a view was picked while it loaded
+        if (p.rendered) p.media.classList.add('is-live');
+        if (!e.data.value?.restored) post(p);
         kick();
       } else if (e.data.status === 'error') fail(p);
     });
@@ -1042,22 +1066,16 @@ catch (error) {
     if (!document.createElement('canvas').getContext('webgl2') || !('IntersectionObserver' in window)) {
       products.forEach(fail);
     } else {
-      // Load each embed a screen ahead of reaching the window.
-      const loader = new IntersectionObserver((entries) => entries.forEach((e) => {
-        if (!e.isIntersecting) return;
-        loader.unobserve(e.target);
-        const p = products.find((x) => x.media === e.target);
-        p.frame.src = p.frame.dataset.src;
-      }), { rootMargin: '100% 0px' });
       // The timer runs while at least a third of the model is in view.
       const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
         const p = products.find((x) => x.media === e.target);
         p.visible = e.intersectionRatio >= 0.33;
         kick();
       }), { threshold: 0.33 });
-      products.forEach((p) => { loader.observe(p.media); seen.observe(p.media); });
+      products.forEach((p) => seen.observe(p.media));
     }
   }
+  viewerActivity.start();
   // 03 Manufacturing intro (storyboard 300:4934). Desktop: the stage pins for --pin of scrolling
   // while the aerial photo takes over. Two phases over the first (1 − HOLD) of the pin:
   //   a  Frame 1 → 2: the slanted strip in columns 1–2 (left edge on the first rule, a foot

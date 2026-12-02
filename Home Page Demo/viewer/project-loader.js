@@ -1,7 +1,11 @@
-export function projectViewerUrl(manifestUrl, pageOrigin, id) {
+import { setupZipLoader } from './zip-loader.js';
+import { isCurrentViewerMessage } from './viewer-scheduler.js';
+
+export function projectViewerUrl(manifestUrl, pageOrigin, id, runtimeUrl = null) {
   const manifest = new URL(manifestUrl);
   if (manifest.origin !== pageOrigin || !/^https?:$/.test(manifest.protocol)) throw new Error('Viewer projects must be on this website.');
-  const viewer = new URL('viewer/index.html', manifest);
+  const viewer = runtimeUrl === null ? new URL('viewer/index.html', manifest) : new URL(runtimeUrl);
+  if (viewer.origin !== pageOrigin || !/^https?:$/.test(viewer.protocol)) throw new Error('Viewer runtime must be on this website.');
   viewer.searchParams.set('embed', '1');
   viewer.searchParams.set('project', manifest.href);
   viewer.searchParams.set('id', id);
@@ -14,17 +18,44 @@ export async function configureProjectViewers(document, pageUrl, fetcher = fetch
   if (!response.ok) throw new Error(`Viewer project configuration could not be read (${response.status}).`);
   const config = await response.json();
   if (!config || Array.isArray(config) || typeof config !== 'object') throw new Error('Invalid viewer project configuration.');
+  const assignments = await setupZipLoader(document);
+  const bundleFrames = new Map();
+  document.defaultView.addEventListener('message', async (event) => {
+    if (event.origin !== configUrl.origin || event.data?.source !== 'lz-viewer' || event.data.status !== 'bundle-request') return;
+    for (const [frame, assignment] of bundleFrames) {
+      if (event.source !== frame.contentWindow) continue;
+      if (!isCurrentViewerMessage(frame, event.data)) return;
+      const source = frame.src;
+      try {
+        const archives = await assignment.load();
+        if (frame.isConnected && frame.src === source) frame.contentWindow.postMessage({ source: 'lz-page', cmd: 'bundles', ...archives }, configUrl.origin);
+      } catch (error) {
+        console.error(error);
+        if (frame.isConnected && frame.src === source) frame.contentWindow.postMessage({ source: 'lz-page', cmd: 'bundles', error: error.message }, configUrl.origin);
+      }
+      break;
+    }
+  });
   for (const frame of document.querySelectorAll('iframe[data-viewer], iframe[data-src]')) {
     const source = new URL(frame.dataset.src || frame.getAttribute('src'), pageUrl);
     const id = source.searchParams.get('id'), path = config[id];
-    if (path === null || path === undefined) continue;
+    const archives = assignments.get(id);
+    if (!archives && (path === null || path === undefined)) continue;
     try {
-      if (typeof path !== 'string' || !path.trim()) throw new Error('Project configuration must be a JSON path or null.');
-      const manifestUrl = new URL(path, configUrl);
-      const viewer = projectViewerUrl(manifestUrl, configUrl.origin, id);
-      const result = await fetcher(manifestUrl, { cache: 'no-store' });
-      if (!result.ok) throw new Error(`Project could not be read (${result.status}).`);
-      const project = await result.json();
+      let viewer, project;
+      if (archives) {
+        viewer = new URL('runtime/index.html', configUrl);
+        viewer.searchParams.set('bundles', '1'); viewer.searchParams.set('embed', '1'); viewer.searchParams.set('id', id);
+        project = { ...archives.project, format: 'layerzero-viewer-project' };
+        bundleFrames.set(frame, archives);
+      } else {
+        if (typeof path !== 'string' || !path.trim()) throw new Error('Project configuration must be a JSON path or null.');
+        const manifestUrl = new URL(path, configUrl);
+        viewer = projectViewerUrl(manifestUrl, configUrl.origin, id, new URL('runtime/index.html', configUrl));
+        const result = await fetcher(manifestUrl, { cache: 'no-store' });
+        if (!result.ok) throw new Error(`Project could not be read (${result.status}).`);
+        project = await result.json();
+      }
       if (project?.format !== 'layerzero-viewer-project' || project.version !== 1) throw new Error('Unsupported viewer project.');
       const views = project.animation?.views?.models?.find((model) => model.name === project.model?.name)?.views;
       if (!Array.isArray(views)) throw new Error('Project saved views are missing.');
@@ -44,6 +75,8 @@ export async function configureProjectViewers(document, pageUrl, fetcher = fetch
         }
         if (views.length) { viewer.searchParams.set('views', '1'); viewer.searchParams.set('view', '0'); }
       }
+      viewer.searchParams.set('activity', 'managed');
+      viewer.searchParams.set('instance', 'project');
       if (frame.hasAttribute('data-src')) frame.dataset.src = viewer.href;
       else frame.src = viewer.href;
     } catch (error) {

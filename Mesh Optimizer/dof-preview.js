@@ -13,6 +13,7 @@ export class DepthOfFieldPass extends Pass {
     this.uniforms = {
       tColor: { value: null }, tDepth: { value: this.depthTarget.texture },
       cameraNear: { value: camera.near }, cameraFar: { value: camera.far },
+      orthographicCamera: { value: false },
       focusDistance: { value: 3 }, focusRange: { value: 0.2 },
       strength: { value: 1 }, maxBlur: { value: 12 }, resolution: { value: new THREE.Vector2(1, 1) },
     };
@@ -28,10 +29,13 @@ export class DepthOfFieldPass extends Pass {
         #include <packing>
         uniform sampler2D tColor, tDepth;
         uniform float cameraNear, cameraFar, focusDistance, focusRange, strength, maxBlur;
+        uniform bool orthographicCamera;
         uniform vec2 resolution;
         varying vec2 vUv;
         void main() {
-          float depth = -perspectiveDepthToViewZ(unpackRGBAToDepth(texture2D(tDepth, vUv)), cameraNear, cameraFar);
+          float rawDepth = unpackRGBAToDepth(texture2D(tDepth, vUv));
+          float depth = orthographicCamera ? -orthographicDepthToViewZ(rawDepth, cameraNear, cameraFar)
+            : -perspectiveDepthToViewZ(rawDepth, cameraNear, cameraFar);
           float defocus = max(0.0, abs(depth - focusDistance) - focusRange) / max(depth, focusDistance);
           float radius = clamp(defocus * strength, 0.0, 1.0) * maxBlur;
           vec4 center = texture2D(tColor, vUv);
@@ -61,6 +65,7 @@ export class DepthOfFieldPass extends Pass {
     this.uniforms.maxBlur.value = settings.dofMaxBlur * pixelRatio;
     this.uniforms.cameraNear.value = this.camera.near;
     this.uniforms.cameraFar.value = this.camera.far;
+    this.uniforms.orthographicCamera.value = this.camera.isOrthographicCamera === true;
   }
   setSize(width, height) {
     this.depthTarget.setSize(width, height);

@@ -8,6 +8,7 @@
   <link rel="preload" href="../Fonts/PowerGroteskTrial-OTF/PowerGroteskTrial-Medium.otf" as="font" type="font/otf" crossorigin>
   <link rel="preload" href="../Fonts/Scto%20Grotesk%20A%20Trial/SctoGroteskATrial-Regular.otf" as="font" type="font/otf" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="viewer/zip-loader.css">
   <!-- Load gate + intro (as Route 1v3): the page stays covered until the 3D hero has drawn,
        then the nav and hero labels come in while the model runs its own intro. -->
   <script>
@@ -18,6 +19,56 @@
   <script src="dock.js"></script> <!-- floating tuning panel (Return hides / shows it) -->
 </head>
 <body>
+  <details class="zip-loader" data-zip-loader>
+    <summary>3D viewer</summary>
+    <div class="viewer-tabs" role="tablist" aria-label="3D viewer">
+      <button id="viewer-load-tab" type="button" role="tab" data-viewer-tab aria-controls="viewer-load-panel" aria-selected="true">ZIP loader</button>
+      <button id="viewer-settings-tab" type="button" role="tab" data-viewer-tab aria-controls="viewer-settings-panel" aria-selected="false" tabindex="-1">Settings</button>
+    </div>
+    <section id="viewer-load-panel" role="tabpanel" aria-labelledby="viewer-load-tab">
+    <label>Apply to
+      <select name="zip-target" aria-label="ZIP module">
+        <option value="all">All modules (shared defaults)</option>
+        <option value="hero">Hero override</option>
+        <option value="sts">STS override</option>
+        <option value="pdu">PDU override</option>
+        <option value="rpp">RPP override</option>
+      </select>
+    </label>
+    <label>Model / animations ZIP<input name="zip-model" aria-label="Model / animations ZIP" type="file" accept=".zip,application/zip"></label>
+    <label>Scene / lighting ZIP<input name="zip-scene" aria-label="Scene / lighting ZIP" type="file" accept=".zip,application/zip"></label>
+    <button type="button" data-zip-apply disabled>Apply ZIPs and reload</button>
+    <button type="button" data-zip-reset disabled>Clear selected assignments</button>
+    <p data-zip-status role="status">Opening browser ZIP storage...</p>
+    <ul data-zip-assignments></ul>
+    <p>Stored in this browser for this website address only, not published to visitors. Empty inputs keep existing assignments. Product overrides inherit any unset part from All modules. Clear a product to use shared defaults again. Clear All modules to remove shared defaults; product overrides remain.</p>
+    </section>
+    <section id="viewer-settings-panel" role="tabpanel" aria-labelledby="viewer-settings-tab" data-viewer-settings hidden>
+      <label class="viewer-toggle"><input name="enabled" type="checkbox" checked>Override all viewers automatically</label>
+      <label>Anti-aliasing (AA)
+        <select name="aaMode">
+          <option value="off">Off</option>
+          <option value="fxaa">FXAA (softer, fast)</option>
+          <option value="msaa2">MSAA 2x</option>
+          <option value="msaa4" selected>MSAA 4x</option>
+          <option value="msaa8">MSAA 8x</option>
+        </select>
+      </label>
+      <details class="viewer-effect" open>
+        <summary>Ambient occlusion (AO)</summary>
+        <label class="viewer-toggle"><input name="ssaoEnabled" type="checkbox" checked>Enable SSAO</label>
+        <div data-ao-controls></div>
+      </details>
+      <details class="viewer-effect" open>
+        <summary>Depth of field (DOF)</summary>
+        <label class="viewer-toggle"><input name="dofEnabled" type="checkbox">Enable DOF</label>
+        <div data-dof-controls></div>
+      </details>
+      <button type="button" data-render-reset>Reset global defaults</button>
+      <p data-render-status role="status"></p>
+      <ul data-render-results></ul>
+    </section>
+  </details>
   <!-- Load gate: covers the page until the hero model has rendered (main.js) -->
   <div class="gate" data-gate role="status" aria-label="Loading">
     <p class="label-l">Loading</p>
@@ -43,7 +94,7 @@
         <div class="rules opener__rules" aria-hidden="true"></div>
         <div class="opener__media" data-opener-media>
           <!-- Live 3D (viewer/, an embed copy of 3D Test/viewer). main.js swaps in data-fallback if it can't load. -->
-          <iframe class="opener__model" src="viewer/index.html?id=hero&amp;settings=hero.json&amp;scroll=1" data-viewer data-fallback="assets/hero-photo.png" title="Exploded view of a LayerZero power distribution cabinet" tabindex="-1"></iframe>
+          <iframe class="opener__model" src="viewer/index.html?id=hero&amp;settings=hero.json&amp;scroll=1&amp;activity=managed" data-viewer data-fallback="assets/hero-photo.png" title="Exploded view of a LayerZero power distribution cabinet" tabindex="-1"></iframe>
         </div>
 
         <nav class="nav" aria-label="Primary" data-nav>
@@ -134,7 +185,7 @@
             <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
           </div>
           <div class="product__media">
-            <iframe class="product__model" data-src="viewer/index.html?id=sts&amp;settings=product-rdp600.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero static transfer switch cabinet, interactive 3D view" tabindex="-1"></iframe>
+            <iframe class="product__model" data-src="viewer/index.html?id=sts&amp;settings=product-rdp600.json&amp;fit=1.29264&amp;views=1&amp;view=1&amp;activity=managed" title="LayerZero static transfer switch cabinet, interactive 3D view" tabindex="-1"></iframe>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
             <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>
@@ -164,7 +215,7 @@
             <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
           </div>
           <div class="product__media">
-            <iframe class="product__model" data-src="viewer/index.html?id=pdu&amp;settings=product-rdp600.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero power distribution unit, interactive 3D view" tabindex="-1"></iframe>
+            <iframe class="product__model" data-src="viewer/index.html?id=pdu&amp;settings=product-rdp600.json&amp;fit=1.29264&amp;views=1&amp;view=1&amp;activity=managed" title="LayerZero power distribution unit, interactive 3D view" tabindex="-1"></iframe>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
             <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>
@@ -194,7 +245,7 @@
             <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
           </div>
           <div class="product__media">
-            <iframe class="product__model" data-src="viewer/index.html?id=rpp&amp;model=rdp800&amp;settings=product-rdp800.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero remote power panel, interactive 3D view" tabindex="-1"></iframe>
+            <iframe class="product__model" data-src="viewer/index.html?id=rpp&amp;model=rdp800&amp;settings=product-rdp800.json&amp;fit=1.29264&amp;views=1&amp;view=1&amp;activity=managed" title="LayerZero remote power panel, interactive 3D view" tabindex="-1"></iframe>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
             <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>

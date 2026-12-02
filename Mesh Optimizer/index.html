@@ -111,21 +111,32 @@
   </section>
   <section id="loadPanel" role="tabpanel" aria-labelledby="loadTab" hidden>
     <div id="loadDrop" class="drop">
-      <strong>Drop a project .zip or .glb here</strong>
-      <span>ZIP restores the model, saved views and full look. GLB loads geometry and stored materials only.</span>
-      <button id="pickGlb" type="button">Choose project ZIP or GLB</button>
+      <strong>Model / animations</strong>
+      <span>Drop a model ZIP or GLB here. Restores materials, staging and saved views without changing lighting or scene.</span>
+      <button id="pickGlb" type="button">Load model ZIP or GLB</button>
       <input id="loadFile" type="file" accept=".zip,.glb,application/zip,model/gltf-binary" hidden />
     </div>
     <div id="loadStatus" class="hint" role="status">No model loaded through this tab yet.</div>
-    <div class="hint">Use the ZIP from Export to resume a project, including its original model identity, saved animation views, camera, lighting, materials, scene looks and assets. Continue editing and export a new ZIP when ready. Opening a ZIP does not overwrite files beside the executable; Save buttons still save explicitly.</div>
+    <div id="loadSceneDrop" class="drop">
+      <strong>Scene / lighting</strong>
+      <span>Drop a scene ZIP here. Updates lighting, HDR, backdrop, textures, scene looks and default camera. Keeps the model, materials and animations.</span>
+      <button id="pickScene" type="button">Load scene / lighting ZIP</button>
+      <input id="loadSceneFile" type="file" accept=".zip,application/zip" hidden />
+    </div>
+    <div id="loadSceneStatus" class="hint" role="status">No scene ZIP loaded yet.</div>
+    <div class="hint">Load either ZIP in any order, then update either independently. Older combined project ZIPs also work: each Load control imports only its own part. Saved view cameras remain with the model; the default camera belongs to the scene. Import does not overwrite settings beside the executable.</div>
   </section>
   <section id="exportPanel" role="tabpanel" aria-labelledby="exportTab" hidden>
-    <h2>Home Page viewer project</h2>
+    <h2>Model / animations ZIP</h2>
     <div class="row"><label for="projectName">Project name</label><input id="projectName" type="text" maxlength="80" placeholder="Product look" /></div>
-    <button id="exportProject" type="button" disabled>Download viewer project ZIP</button>
+    <button id="exportProject" type="button" disabled>Download model / animations ZIP</button>
+    <div class="hint">GLB, materials and roughness controls, current staging/hidden parts, saved animation views and their cameras. No lighting, scene assets or default camera.</div>
+    <h2>Scene / lighting ZIP</h2>
+    <div class="row"><label for="sceneBundleName">Scene name</label><input id="sceneBundleName" type="text" maxlength="80" value="Studio lighting" /></div>
+    <button id="exportScene" type="button">Download scene / lighting ZIP</button>
     <div id="exportStatus" class="hint" role="status">Load or optimize a model first.</div>
-    <div class="hint">Includes settings.json, the current GLB, HDR, psych backdrop, breakup texture and an offline viewer. Captures current unsaved lighting/material/scene edits, camera, pose, hidden parts, all saved scene looks and this model's saved animation views. Does not change saved files beside the executable.</div>
-    <div class="hint">Extract into Home Page Demo/viewer/projects/your-product. Set its module in viewer/projects.json to "projects/your-product/settings.json". The website uses the exported renderer for matching shadows, AO, DOF, gradients and materials. Saved views become that module's view buttons.</div>
+    <div class="hint">Lighting, shadows, AO/DOF/AA, HDR, psych backdrop, breakup texture, scene looks and default camera/clipping. No model or saved animation views. Can export without a model.</div>
+    <div class="hint">In Home Page Demo open the 3D ZIP loader, choose both ZIPs and apply to All modules first. Later override the model or scene per product. No extraction needed. Both exports capture current unsaved edits without writing settings beside the executable.</div>
   </section>
   <section id="lightingPanel" role="tabpanel" aria-labelledby="lightingTab" hidden>
     <h2>HDR environment</h2>
@@ -231,7 +242,7 @@
     <h2>Saved views</h2>
     <div id="animationViews" class="hint"></div>
     <div class="row"><label for="animationViewName">View name</label><input id="animationViewName" type="text" maxlength="80" placeholder="Doors open" /></div>
-    <div class="row"><label for="animationSaveCamera">Save camera angle too</label><input id="animationSaveCamera" type="checkbox" /></div>
+    <div class="row"><label for="animationSaveCamera">Include camera when saving / updating</label><input id="animationSaveCamera" type="checkbox" checked /></div>
     <button id="saveAnimationView" type="button" disabled>Save view</button>
     <div id="animationStatus" class="hint" role="status">Loading saved views...</div>
     <div class="hint">Views save animation controls, door settings and hidden parts per imported filename in animation-views.json beside the executable. Camera shots are optional. Loading a view animates the transition; views without cameras return from a saved close-up to your previous shot. Scene looks, lighting and materials remain independent.</div>
