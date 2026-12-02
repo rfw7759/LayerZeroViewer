@@ -8,8 +8,7 @@
   <link rel="preload" href="../Fonts/PowerGroteskTrial-OTF/PowerGroteskTrial-Medium.otf" as="font" type="font/otf" crossorigin>
   <link rel="preload" href="../Fonts/Scto%20Grotesk%20A%20Trial/SctoGroteskATrial-Regular.otf" as="font" type="font/otf" crossorigin>
   <link rel="stylesheet" href="styles.css">
-  <!-- Load gate + intro (as Route 1v3): the page stays covered until the 3D hero has drawn,
-       then the nav and hero labels come in while the model runs its own intro. -->
+  <!-- The load gate opens once the hero video has a frame available. -->
   <script>
     document.documentElement.classList.add('gated');
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('intro');
@@ -18,7 +17,7 @@
   <script src="dock.js"></script> <!-- floating tuning panel (Return hides / shows it) -->
 </head>
 <body>
-  <!-- Load gate: covers the page until the hero model has rendered (main.js) -->
+  <!-- Load gate: covers the page until the hero video is ready (main.js) -->
   <div class="gate" data-gate role="status" aria-label="Loading">
     <p class="label-l">Loading</p>
     <div class="gate__bar"><div class="gate__fill" data-gate-fill></div></div>
@@ -33,17 +32,15 @@
 
   <main>
     <!-- ============ 01 Opener (Figma 304:5031: hero 304:4939 → intro 304:4966) ============
-         Desktop: the stage pins for --pin of scrolling while the full-screen 3D hero closes down
-         into the slanted strip in columns 1–2 (the Manufacturing intro, run backwards). The model
-         stays full size behind a clip; its camera follows the scroll (viewer/hero.json keyframes)
-         so the cabinet ends up framed in the strip. The hero labels fade out and the heading,
+         Desktop: the stage pins for --pin of scrolling while the full-screen hero closes down
+         into the slanted strip in columns 1–2. The video follows the clip horizontally so
+         the cabinet stays framed in the strip. The hero labels fade out and the heading,
          copy and buttons come in on the beige. -->
     <section class="opener" data-opener data-scroll-track aria-labelledby="opener-title">
       <div class="opener__stage">
         <div class="rules opener__rules" aria-hidden="true"></div>
-        <div class="opener__media" data-opener-media>
-          <!-- Live 3D (viewer/, an embed copy of 3D Test/viewer). main.js swaps in data-fallback if it can't load. -->
-          <iframe class="opener__model" src="viewer/index.html?id=hero&amp;settings=hero.json&amp;scroll=1" data-viewer data-fallback="assets/hero-photo.png" title="Exploded view of a LayerZero power distribution cabinet" tabindex="-1"></iframe>
+        <div class="opener__media" data-opener-media data-video-player data-video-base="video/RDP-ARM-600-2_02">
+          <video class="opener__video" muted playsinline preload="none" poster="video/RDP-ARM-600-2_02_Front.first.webp" aria-label="LayerZero power distribution cabinet, front view"></video>
         </div>
 
         <nav class="nav" aria-label="Primary" data-nav>
@@ -120,27 +117,23 @@
       <div class="products__list ruled">
         <div class="rules" data-rules-reveal aria-hidden="true"></div>
 
-        <!-- Products (Figma 285:4311). Each shows a live 3D model (viewer/, an embed copy of
-             3D Test/viewer) that steps through four views on a timer; the menu under it picks
-             one directly. The still render underneath is the placeholder until the model is
-             up, and the fallback if WebGL or the model fails. Models are stand-ins: the
-             RDP-ARM-600 for the STS and PDU, the RDP-ARM-800 for the RPP. -->
+        <!-- Video views share the supplied cabinet clips until product-specific sets are available. -->
 
         <!-- Product 1: wide 3D across columns 2–3; view menu + copy below -->
-        <article class="product product--wide" data-product>
+        <article class="product product--wide" data-product data-video-player data-video-base="video/RDP-ARM-600-2_02">
           <div class="product__info">
             <p class="label-s product__type">eSTS</p>
             <h3 class="heading-3xs product__name">Static Transfer Switches</h3>
             <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
           </div>
           <div class="product__media">
-            <iframe class="product__model" data-src="viewer/index.html?id=sts&amp;settings=product-rdp600.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero static transfer switch cabinet, interactive 3D view" tabindex="-1"></iframe>
+            <video class="product__video" muted playsinline preload="none" aria-label="Static transfer switch cabinet video"></video>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
-            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>
-            <button type="button" class="views__item" data-view="1" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective view</button>
-            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front view</button>
-            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Expanded</button>
+            <button type="button" class="views__item" data-view="0" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
+            <button type="button" class="views__item" data-view="1" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Doors</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
+            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Top</button>
           </div>
           <div class="product__text">
             <p class="body-m">Automatic source transfer for critical loads, <br>with waveform evidence for every event.</p>
@@ -157,20 +150,20 @@
         </article>
 
         <!-- Product 2 (copy duplicated from product 1 in Figma) -->
-        <article class="product" data-product>
+        <article class="product" data-product data-video-player data-video-base="video/RDP-ARM-600-2_02">
           <div class="product__info">
             <p class="label-s product__type">ePODs</p>
             <h3 class="heading-3xs product__name">Power distribution units</h3>
             <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
           </div>
           <div class="product__media">
-            <iframe class="product__model" data-src="viewer/index.html?id=pdu&amp;settings=product-rdp600.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero power distribution unit, interactive 3D view" tabindex="-1"></iframe>
+            <video class="product__video" muted playsinline preload="none" aria-label="Power distribution unit video"></video>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
-            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>
-            <button type="button" class="views__item" data-view="1" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective view</button>
-            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front view</button>
-            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Expanded</button>
+            <button type="button" class="views__item" data-view="0" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
+            <button type="button" class="views__item" data-view="1" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Doors</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
+            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Top</button>
           </div>
           <div class="product__text">
             <p class="body-m">Automatic source transfer for critical loads, <br>with waveform evidence for every event.</p>
@@ -187,20 +180,20 @@
         </article>
 
         <!-- Product 3 -->
-        <article class="product" data-product>
+        <article class="product" data-product data-video-player data-video-base="video/RDP-ARM-600-2_02">
           <div class="product__info">
             <p class="label-s product__type">ePODs</p>
             <h3 class="heading-3xs product__name">Remote power panels</h3>
             <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
           </div>
           <div class="product__media">
-            <iframe class="product__model" data-src="viewer/index.html?id=rpp&amp;model=rdp800&amp;settings=product-rdp800.json&amp;fit=1.29264&amp;views=1&amp;view=1" title="LayerZero remote power panel, interactive 3D view" tabindex="-1"></iframe>
+            <video class="product__video" muted playsinline preload="none" aria-label="Remote power panel video"></video>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
-            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Open doors</button>
-            <button type="button" class="views__item" data-view="1" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective view</button>
-            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front view</button>
-            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Expanded</button>
+            <button type="button" class="views__item" data-view="0" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
+            <button type="button" class="views__item" data-view="1" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Doors</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
+            <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Top</button>
           </div>
           <div class="product__text">
             <p class="body-m">Rack-adjacent distribution with monitoring built in. Fanless and convection-cooled.</p>

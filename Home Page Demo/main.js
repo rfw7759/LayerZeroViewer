@@ -1,11 +1,6 @@
-import { configureProjectViewers } from './viewer/project-loader.js';
+import { setupVideoViewers } from './video-viewer.js';
 
-try { await configureProjectViewers(document, location.href); }
-catch (error) {
-  const notice = document.createElement('p');
-  notice.setAttribute('role', 'alert'); notice.textContent = error.message;
-  document.body.prepend(notice); console.error(error);
-}
+setupVideoViewers(document);
 
 // LayerZero home, Route 3 — light interactions only (no scroll choreography yet)
 (() => {
@@ -23,15 +18,12 @@ catch (error) {
     window.matchMedia('(min-width: 1024px)').addEventListener('change', () => setOpen(false));
   }
 
-  // Load gate (as Route 1v3): the page stays covered until the hero's 3D embed reports it has
-  // drawn; the bar tracks its download. Then the gate fades and the load intro plays (nav + hero
-  // labels rise in, CSS "Load intro") while the model runs its own intro. If WebGL or the model
-  // fails, or nothing arrives for STALL_MS, the still render (data-fallback) takes its place.
+  // Open on the first video frame, or leave its poster visible if playback fails.
   {
     const root = document.documentElement;
     const gate = document.querySelector('[data-gate]');
     const fill = document.querySelector('[data-gate-fill]');
-    const frame = document.querySelector('.opener iframe[data-viewer]');
+    const video = document.querySelector('[data-video-player] video[src]') || document.querySelector('.opener video');
     const STALL_MS = 20000;
     const introMs = () => (parseFloat(getComputedStyle(root).getPropertyValue('--lead')) || 1.3) * 1000 + 1700;
     let opened = false, done = false, stall = 0;
@@ -46,27 +38,29 @@ catch (error) {
         setTimeout(() => root.classList.remove('intro', 'intro-play'), introMs());
       }));
     };
-    const fallback = () => {
-      if (done || !frame) return;
+    const complete = () => {
+      if (done) return;
       done = true;
       clearTimeout(stall);
-      const img = new Image();
-      img.alt = frame.title;
-      img.src = frame.dataset.fallback;
-      frame.replaceWith(img);
       setFill(1);
-      Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]).then(open);
+      open();
     };
-    const armStall = () => { clearTimeout(stall); stall = setTimeout(() => (document.hidden ? armStall() : fallback()), STALL_MS); };
-    if (!frame) open();
+    const armStall = () => {
+      clearTimeout(stall);
+      stall = setTimeout(() => {
+        if (document.hidden) return armStall();
+        video.dispatchEvent(new Event('video-load-timeout'));
+        complete();
+      }, STALL_MS);
+    };
+    if (!video) open();
     else {
-      window.addEventListener('message', (e) => {
-        if (done || !e.data || e.data.source !== 'lz-viewer' || e.source !== frame.contentWindow) return;
-        if (e.data.status === 'progress') { setFill(e.data.value); armStall(); }
-        else if (e.data.status === 'ready') { done = true; clearTimeout(stall); setFill(1); open(); }
-        else if (e.data.status === 'error') fallback();
+      video.addEventListener('loadeddata', complete, { once: true });
+      video.addEventListener('error', complete, { once: true });
+      video.addEventListener('progress', () => {
+        if (Number.isFinite(video.duration) && video.buffered.length) setFill(video.buffered.end(video.buffered.length - 1) / video.duration);
       });
-      if (document.createElement('canvas').getContext('webgl2')) armStall(); else fallback();
+      if (video.readyState >= 2) complete(); else armStall();
     }
   }
 
@@ -75,8 +69,8 @@ catch (error) {
   // lets go, the strip scrolls away with the section.
   // The clip's four corners travel from the window's corners to the strip's: left edge x 54, top
   // y 91, right edge the Z's diagonal (x = 94 + 0.637·y, Figma px) cropped against the 2nd grid
-  // line, down to the bottom of the window, with the foot cut in from the left (from y 613, parallel to the diagonal). The model inside stays full size; its camera follows the same scroll (viewer/hero.json
-  // keyframes, same 0–1 progress), so the cabinet lands in the strip. The hero labels fade out
+  // line, down to the bottom of the window, with the foot cut in from the left (from y 613, parallel to the diagonal).
+  // The video shifts with the clip so the cabinet lands in the strip. The hero labels fade out
   // early (--hero) and the heading, copy and buttons come in over the last stretch (--in).
   {
     const opener = document.querySelector('[data-opener]');
@@ -92,12 +86,13 @@ catch (error) {
       const wide = matchMedia('(min-width: 1024px)');
       const clamp = (v) => Math.min(1, Math.max(0, v));
       const lerp = (a, b, t) => a + (b - a) * t;
-      const ease = (t) => t * t * (3 - 2 * t); // the viewer's keyframe blend, so clip and camera move together
+      const ease = (t) => t * t * (3 - 2 * t);
       let queued = false;
       const update = () => {
         queued = false;
         if (!wide.matches) {
           media.style.removeProperty('clip-path');
+          media.style.removeProperty('--video-shift');
           if (rules) [1, 2, 3, 4].forEach((i) => rules.style.removeProperty('--p' + i));
           stage.style.removeProperty('--hero'); stage.style.removeProperty('--in');
           return;
@@ -122,6 +117,7 @@ catch (error) {
           [lerp(0, LEFT * X, m), lerp(H, Math.min(FOOT * u, bot), m)], // foot meets the left edge
         ];
         media.style.clipPath = `polygon(${pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')})`;
+        media.style.setProperty('--video-shift', `${((LEFT * X + rule) / 2 - W / 2) * m}px`);
         // Grid lines grow down from the heading (y 91) over the second part of the close, finishing
         // as the strip lands; the middle two (beside the heading) lead, the outer two trail.
         if (rules) {
@@ -955,109 +951,6 @@ catch (error) {
     watch(TRIGGER);
   }
 
-  // 02 What we make: live 3D models. Each product's embed (viewer/, ?views=1) starts loading as it
-  // nears the window and fades in over the still render once the model has drawn. While a product
-  // is on screen its views advance on a timer: the open item's bar fills over DWELL_MS, then the
-  // next view opens (the model glides there). Hovering (or clicking) an item opens it and
-  // restarts the timer, which holds while the pointer is on the menu.
-  // No WebGL 2 or a failed load: the box stays empty (no still image) and the menu hides.
-  const products = [...document.querySelectorAll('[data-product]')]
-    .map((el) => {
-      const media = el.querySelector('.product__media');
-      const frame = media && media.querySelector('iframe[data-src]');
-      const menu = el.querySelector('[data-views]');
-      if (!frame || !menu) return null;
-      const buttons = [...menu.querySelectorAll('[data-view]')];
-      const index = Math.max(0, buttons.findIndex((b) => b.getAttribute('aria-pressed') === 'true'));
-      return { el, media, frame, menu, buttons, index, elapsed: 0, ready: false, failed: false, visible: false, stall: 0 };
-    })
-    .filter(Boolean);
-  if (products.length) {
-    const DWELL_MS = 6000;  // per view, including the model's 1.6s glide
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches; // no auto-advance; the menu still works
-
-    const paint = (p) => p.buttons.forEach((b, i) => {
-      b.setAttribute('aria-pressed', String(i === p.index));
-      b.style.setProperty('--p', i !== p.index ? 0 : still ? 1 : Math.min(1, p.elapsed / DWELL_MS).toFixed(4));
-    });
-    const post = (p) => {
-      if (p.ready && p.buttons.length) p.frame.contentWindow.postMessage({ source: 'lz-page', cmd: 'view', index: p.index }, location.origin);
-    };
-    const select = (p, i) => { p.index = i; p.elapsed = 0; paint(p); post(p); };
-    const fail = (p) => {
-      if (p.failed) return;
-      p.failed = true; p.ready = false;
-      clearTimeout(p.stall);
-      p.frame.remove();
-      p.media.classList.remove('is-live');
-      p.menu.hidden = true;
-    };
-
-    // Timer: one rAF loop, running only while some loaded product is on screen.
-    let raf = 0, last = 0;
-    const running = (p) => p.ready && p.visible && p.buttons.length > 1 && !p.hovering && !document.hidden && !still;
-    const tick = (now) => {
-      const dt = Math.min(100, now - last); // no leap after a stalled frame
-      last = now;
-      let any = false;
-      products.forEach((p) => {
-        if (!running(p)) return;
-        any = true;
-        p.elapsed += dt;
-        if (p.elapsed >= DWELL_MS) select(p, (p.index + 1) % p.buttons.length);
-        else paint(p);
-      });
-      raf = any ? requestAnimationFrame(tick) : 0;
-    };
-    const kick = () => { if (!raf && products.some(running)) { last = performance.now(); raf = requestAnimationFrame(tick); } };
-    document.addEventListener('visibilitychange', kick);
-
-    products.forEach((p) => {
-      paint(p);
-      // Hovering an item opens it (mouse/pen); click/tap and keyboard still work. The timer
-      // holds while the pointer is over the menu, so the view under it stays put.
-      p.buttons.forEach((b, i) => {
-        b.addEventListener('click', () => { if (i !== p.index) select(p, i); kick(); });
-        b.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch' && i !== p.index) select(p, i); });
-      });
-      p.menu.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') p.hovering = true; });
-      p.menu.addEventListener('pointerleave', () => { p.hovering = false; kick(); });
-    });
-
-    window.addEventListener('message', (e) => {
-      if (!e.data || e.data.source !== 'lz-viewer') return;
-      const p = products.find((x) => !x.failed && x.frame.contentWindow === e.source);
-      if (!p) return;
-      if (e.data.status === 'progress') {
-        clearTimeout(p.stall);
-      } else if (e.data.status === 'ready' && !p.ready) {
-        clearTimeout(p.stall);
-        p.ready = true;
-        p.media.classList.add('is-live');
-        post(p); // in case a view was picked while it loaded
-        kick();
-      } else if (e.data.status === 'error') fail(p);
-    });
-
-    if (!document.createElement('canvas').getContext('webgl2') || !('IntersectionObserver' in window)) {
-      products.forEach(fail);
-    } else {
-      // Load each embed a screen ahead of reaching the window.
-      const loader = new IntersectionObserver((entries) => entries.forEach((e) => {
-        if (!e.isIntersecting) return;
-        loader.unobserve(e.target);
-        const p = products.find((x) => x.media === e.target);
-        p.frame.src = p.frame.dataset.src;
-      }), { rootMargin: '100% 0px' });
-      // The timer runs while at least a third of the model is in view.
-      const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
-        const p = products.find((x) => x.media === e.target);
-        p.visible = e.intersectionRatio >= 0.33;
-        kick();
-      }), { threshold: 0.33 });
-      products.forEach((p) => { loader.observe(p.media); seen.observe(p.media); });
-    }
-  }
   // 03 Manufacturing intro (storyboard 300:4934). Desktop: the stage pins for --pin of scrolling
   // while the aerial photo takes over. Two phases over the first (1 − HOLD) of the pin:
   //   a  Frame 1 → 2: the slanted strip in columns 1–2 (left edge on the first rule, a foot

@@ -212,6 +212,7 @@ address { font-style: normal; }
 .opener__media { inset: 0; z-index: 1; background: var(--lz-beige); }
 .opener__media > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; pointer-events: none; } /* page scroll passes straight through */
 .opener__media > img { object-fit: cover; }
+.opener__video { object-fit: cover; object-position: calc(50% + var(--video-shift, 0px)) 50%; }
 .opener__labels {
   z-index: 2; left: var(--gutter); right: var(--gutter); bottom: calc(34 * var(--u));
   display: flex; align-items: flex-end; justify-content: space-between;
@@ -358,16 +359,25 @@ html.intro .opener__labels > :last-child  { --d: calc(var(--lead) + 0.7s); }
 .product__name  { max-width: 7.3em; } /* 263 / 36 — forces the 3-line stacks from Figma */
 .product__cta   { margin-top: var(--space-2xl); }
 
-/* Media: the still render, with the live 3D embed laid over it. main.js loads the embed as
-   it nears the window and fades it in once the model has drawn (.is-live). */
+/* Keep the existing media boxes; videos fill them without stretching. */
 .product__media { grid-area: media; position: relative; aspect-ratio: 424 / 334; overflow: hidden; background: var(--lz-beige); }
 .product--wide .product__media { aspect-ratio: 868 / 512; }
 .product__media > img { width: 100%; height: 100%; object-fit: cover; }
-.product__model {
+.product__video {
   position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
-  opacity: 0; transition: opacity .8s ease; pointer-events: none;
+  object-fit: cover; pointer-events: none;
 }
-.product__media.is-live .product__model { opacity: 1; }
+.video-handoff { z-index: 1; }
+.video-handoff[hidden] { display: none; }
+.video-status, .video-toggle {
+  position: absolute; z-index: 3; inset: auto 12px 12px; width: auto; height: auto;
+  padding: 6px 10px; background: var(--lz-beige); color: var(--neutral-1000);
+  font: 12px/1.4 var(--font-body);
+}
+.video-toggle { left: auto; cursor: pointer; pointer-events: auto; }
+.video-toggle:focus-visible { outline: 2px solid var(--lz-copper); outline-offset: 2px; }
+.video-status { right: 105px; pointer-events: none; }
+.video-status[hidden] { display: none; }
 
 /* View menu (Figma "Timer"): the open view's marker grows into a bar that fills
    copper while it's on screen (main.js sets --p, 0–1), then the next view opens. */

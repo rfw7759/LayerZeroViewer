@@ -30,16 +30,25 @@ looks and this model's saved animation views. Preview staging is stored as setti
 baked into geometry. Export does not overwrite the settings beside the executable.
 Serve the extracted folder over HTTP and open its `index.html` to preview; `file://` is not supported.
 
-For **Home Page Demo**, extract each ZIP into its own folder, for example
-`Home Page Demo/viewer/projects/my-product/`. In
-`Home Page Demo/viewer/projects.json`, set `hero`, `sts`, `pdu` or `rpp` to
-`"projects/my-product/settings.json"`. Paths are relative to that configuration file.
-`null` keeps that module's original viewer unchanged. Each configured module uses the
-exported runtime, not an approximation through the legacy viewer's controls.
-Saved views become product-module view buttons in saved order; no saved views means no
-view menu. The exported current shot is used by the hero; product modules start on their
-first saved view when present. New exports do not contain the legacy hero's scroll-camera
-choreography (there is no such timeline in the editor).
+**Home Page Demo** now uses the MP4 clips in `Home Page Demo/video/`, not live GLB viewers
+or exported project manifests. The hero and three product modules share the supplied
+`RDP-ARM-600-2_02` set: **Front -> Doors -> Perspective -> Top**. Each clip plays once,
+then holds its final frame for the remainder of the existing six-second view interval;
+longer clips finish before advancing. Buttons jump to/replay a view, and Pause/Play controls
+the cycle. Hovering or keyboard-focusing the view menu holds automatic advancement.
+Only the visible module nearest the viewport center plays; off-screen videos pause and
+distant sources unload. Playback is muted and inline on mobile. Reduced-motion starts
+paused until the user chooses Play or a view.
+Existing media-box ratios and hero scroll clipping are retained. Videos fill their frames
+without stretching, cropping as needed; the hero pans horizontally with its closing clip.
+Transitions hold the outgoing decoded frame until the next clip submits a video frame,
+so changing sources does not expose a blank frame or a poster flash.
+Matching lossless WebP first-frame (`_Front.first.webp`, etc.) posters cover clip loading
+without flashing the destination view; final-frame (`_Front.webp`, etc.) posters preserve
+completed views when unloaded. To use another
+product's set, change its `data-video-base` and supply the same four filename suffixes.
+The source MP4s are unmodified. Mesh Optimizer and its standalone exported viewers remain available.
+
 The JSON is versioned (`format: "layerzero-viewer-project"`, `version: 1`) and references
 assets relative to itself, so product folders can be moved without editing the manifest.
 
