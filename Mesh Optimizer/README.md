@@ -31,21 +31,43 @@ baked into geometry. Export does not overwrite the settings beside the executabl
 Serve the extracted folder over HTTP and open its `index.html` to preview; `file://` is not supported.
 
 **Home Page Demo** now uses the MP4 clips in `Home Page Demo/video/`, not live GLB viewers
-or exported project manifests. The hero and three product modules share the supplied
-`RDP-ARM-600-2_02` set: **Front -> Doors -> Perspective -> Top**. Each clip plays once,
+or exported project manifests. The hero is scrubbed frame by frame by scroll: desktop follows
+the existing pinned hero-to-strip progress; smaller screens follow the hero leaving the window.
+When the page opens at the top, the clip first plays backwards (last frame → first, at its own
+speed; `INTRO_SPEED` in `main.js`), then scroll takes over; scrolling during it hands over at once,
+and reduced motion skips it.
+It fully downloads `Hero.scrub.mp4` before the page opens; this is a silent copy of `Hero.mp4`
+with every frame a keyframe so each scroll position seeks locally to its frame
+(`Hero.first.webp` is its poster). After replacing
+`Hero.mp4`, regenerate it with
+`ffmpeg -i Hero.mp4 -map 0:v:0 -an -c:v libx264 -preset slow -tune fastdecode -crf 18 -g 1 -keyint_min 1 -sc_threshold 0 -pix_fmt yuv420p -movflags +faststart Hero.scrub.mp4`
+and update the video's `data-fps` if its frame rate changes.
+The three product modules each play their own set — `800A240-415V-4Pole-eSTS` (eSTS),
+`ePODs400-500kVa0240-415` (ePODs) and `RDP-ARM-600-2_02` (eRDPs) — in the order
+**Front -> Doors -> Perspective -> Top**, starting on Perspective
+(the button marked `aria-pressed="true"` in the markup). Each clip plays once,
 then holds its final frame for the remainder of the existing six-second view interval;
 longer clips finish before advancing. Buttons jump to/replay a view, and Pause/Play controls
 the cycle. Hovering or keyboard-focusing the view menu holds automatic advancement.
 Only the visible module nearest the viewport center plays; off-screen videos pause and
-distant sources unload. Playback is muted and inline on mobile. Reduced-motion starts
+distant sources unload. A module that scrolls fully out of the window rewinds to its starting
+view, so coming back replays it from the first frame (Pause stays paused).
+Playback is muted and inline on mobile. Reduced-motion starts
 paused until the user chooses Play or a view.
 Existing media-box ratios and hero scroll clipping are retained. Videos fill their frames
 without stretching, cropping as needed; the hero pans horizontally with its closing clip.
+On desktop with a mouse, the hero tilts and drifts against the cursor (eased, overscanned 7%
+so edges never show) while its labels drift with it, a shifting edge vignette fakes depth, and a
+copper glow colour-burns in around the cursor (a fine noise mask breaks up its gradient), and
+red / blue channels split toward / away from the cursor (an SVG filter, flaring while the mouse
+moves and removed when the split is ~0). Every strength, the glow blend/colour/size/grain, the
+aberration, and follow speeds are live in the Tuning dock ("Hero · parallax + glow", Copy/Reset, saved locally);
+touch, narrow screens and reduced motion get none of it.
 Transitions hold the outgoing decoded frame until the next clip submits a video frame,
 so changing sources does not expose a blank frame or a poster flash.
 Matching lossless WebP first-frame (`_Front.first.webp`, etc.) posters cover clip loading
-without flashing the destination view; final-frame (`_Front.webp`, etc.) posters preserve
-completed views when unloaded. To use another
+without flashing the destination view; final-frame (`_Front.webp`, etc.) posters hold
+completed views. To use another
 product's set, change its `data-video-base` and supply the same four filename suffixes.
 The source MP4s are unmodified. Mesh Optimizer and its standalone exported viewers remain available.
 

@@ -57,7 +57,7 @@ class Canvas extends Element {
   }
 }
 
-function fixture(reduced = false) {
+function fixture(reduced = false, start = -1) {
   let now = 0, sequence = 0;
   const callbacks = new Map();
   const motion = Object.assign(new EventTarget(), { matches: reduced });
@@ -70,6 +70,7 @@ function fixture(reduced = false) {
   const roots = [100, 1200].map((top) => {
     const root = new Element(), media = new Element(), video = new Video(), menu = new Element();
     const buttons = Array.from({ length: 4 }, () => new Element());
+    buttons[start]?.setAttribute('aria-pressed', 'true');
     media.top = top;
     media.getBoundingClientRect = () => ({ top: media.top, bottom: media.top + 400, height: 400, left: 0, right: 600 });
     menu.append(...buttons);
@@ -103,6 +104,16 @@ test('clips play completely, hold until six seconds, and wrap Front -> Doors -> 
   }
 });
 
+test('starts on the view marked pressed in markup, then continues the cycle order', () => {
+  const { roots: [{ video, buttons }], advance } = fixture(false, 2);
+  assert.match(video.src, /_Perspective\.mp4$/);
+  assert.equal(buttons[2].getAttribute('aria-pressed'), 'true');
+  for (const next of ['Top', 'Front', 'Doors', 'Perspective']) {
+    video.finish(); advance(6000);
+    assert.ok(video.src.endsWith(`_${next}.mp4`));
+  }
+});
+
 test('direct selection, hover holding, and pause/resume retain the selected view', () => {
   const { roots: [root], advance } = fixture();
   root.buttons[3].dispatchEvent(new Event('click'));
@@ -120,8 +131,8 @@ test('direct selection, hover holding, and pause/resume retain the selected view
   assert.match(root.video.src, /_Front\.mp4$/);
 });
 
-test('only one visible module plays; distant sources unload and resume their playback position', () => {
-  const { roots: [a, b], view, document, advance } = fixture();
+test('only one visible module plays; leaving the window unloads and returning replays the starting view', () => {
+  const { roots: [a, b], view, document, advance } = fixture(false, 2);
   assert.equal(b.video.src, '');
   b.media.top = 450;
   b.buttons[1].dispatchEvent(new Event('click'));
@@ -134,11 +145,29 @@ test('only one visible module plays; distant sources unload and resume their pla
   assert.equal(b.video.src, '');
   b.media.top = 100;
   view.dispatchEvent(new Event('scroll')); advance(100);
-  assert.match(b.video.src, /_Doors\.mp4$/);
-  assert.equal(b.video.currentTime, 0.5);
+  assert.match(b.video.src, /_Perspective\.mp4$/);
+  assert.equal(b.video.currentTime, 0);
+  assert.equal(b.buttons[2].getAttribute('aria-pressed'), 'true');
   document.hidden = true;
   document.dispatchEvent(new Event('visibilitychange'));
   assert.equal(b.video.paused, true);
+});
+
+test('scrolling just out of view and back replays the starting view, but staying in view does not', () => {
+  const { roots: [root], view, advance } = fixture(false, 2);
+  root.video.finish(); advance(6000);
+  assert.match(root.video.src, /_Top\.mp4$/);
+  root.media.top = 300;
+  view.dispatchEvent(new Event('scroll')); advance(100);
+  assert.match(root.video.src, /_Top\.mp4$/);
+  root.media.top = -450;
+  view.dispatchEvent(new Event('scroll')); advance(100);
+  assert.equal(root.video.src, '');
+  assert.match(root.video.poster, /_Perspective\.first\.webp$/);
+  root.media.top = 100;
+  view.dispatchEvent(new Event('scroll')); advance(100);
+  assert.match(root.video.src, /_Perspective\.mp4$/);
+  assert.equal(root.video.paused, false);
 });
 
 test('touch focus does not stop cycling, but keyboard focus holds until it leaves the menu', () => {
@@ -154,19 +183,13 @@ test('touch focus does not stop cycling, but keyboard focus holds until it leave
   assert.match(root.video.src, /_Perspective\.mp4$/);
 });
 
-test('switches preview the first frame, while unloaded completed clips preserve the last frame', () => {
+test('switches preview the first frame, and completed clips hold the last frame', () => {
   const { roots: [root], view, advance } = fixture();
   root.buttons[1].dispatchEvent(new Event('click'));
   assert.match(root.video.poster, /_Doors\.first\.webp$/);
   root.video.finish();
   view.dispatchEvent(new Event('resize')); advance(100);
   assert.match(root.video.poster, /_Doors\.webp$/);
-  root.media.top = -3000;
-  view.dispatchEvent(new Event('scroll')); advance(100);
-  assert.equal(root.video.src, '');
-  assert.match(root.video.poster, /_Doors\.webp$/);
-  root.media.top = 100;
-  view.dispatchEvent(new Event('scroll')); advance(100);
   advance(6000);
   assert.match(root.video.src, /_Perspective\.mp4$/);
   assert.match(root.video.poster, /_Perspective\.first\.webp$/);

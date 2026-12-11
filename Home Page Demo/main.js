@@ -18,12 +18,13 @@ setupVideoViewers(document);
     window.matchMedia('(min-width: 1024px)').addEventListener('change', () => setOpen(false));
   }
 
-  // Open on the first video frame, or leave its poster visible if playback fails.
+  // Open once the scroll-scrubbed hero is fully loaded, or leave its poster visible if
+  // loading fails or stalls.
   {
     const root = document.documentElement;
     const gate = document.querySelector('[data-gate]');
     const fill = document.querySelector('[data-gate-fill]');
-    const video = document.querySelector('[data-video-player] video[src]') || document.querySelector('.opener video');
+    const video = document.querySelector('.opener video');
     const STALL_MS = 20000;
     const introMs = () => (parseFloat(getComputedStyle(root).getPropertyValue('--lead')) || 1.3) * 1000 + 1700;
     let opened = false, done = false, stall = 0;
@@ -31,6 +32,7 @@ setupVideoViewers(document);
     const open = () => {
       if (opened) return;
       opened = true;
+      window.dispatchEvent(new Event('lz:open'));
       if (gate) { gate.classList.add('is-out'); setTimeout(() => { root.classList.remove('gated'); gate.remove(); }, 450); }
       else root.classList.remove('gated');
       if (root.classList.contains('intro')) requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -49,18 +51,34 @@ setupVideoViewers(document);
       clearTimeout(stall);
       stall = setTimeout(() => {
         if (document.hidden) return armStall();
-        video.dispatchEvent(new Event('video-load-timeout'));
+        console.error('Hero video loading timed out; showing its poster.');
         complete();
       }, STALL_MS);
     };
     if (!video) open();
     else {
-      video.addEventListener('loadeddata', complete, { once: true });
-      video.addEventListener('error', complete, { once: true });
-      video.addEventListener('progress', () => {
-        if (Number.isFinite(video.duration) && video.buffered.length) setFill(video.buffered.end(video.buffered.length - 1) / video.duration);
-      });
-      if (video.readyState >= 2) complete(); else armStall();
+      // Fetch the whole scrub file first: browsers stop buffering partway, and every scroll
+      // position must seek to a frame that is already local.
+      const load = async () => {
+        const response = await fetch(video.dataset.src);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const total = Number(response.headers.get('Content-Length')) || 0;
+        const reader = response.body.getReader(), chunks = [];
+        let received = 0;
+        for (;;) {
+          const { done: finished, value } = await reader.read();
+          if (finished) break;
+          chunks.push(value); received += value.length;
+          if (total) setFill(received / total);
+        }
+        await new Promise((resolve, reject) => {
+          video.addEventListener('loadeddata', resolve, { once: true });
+          video.addEventListener('error', () => reject(new Error(video.error?.message || 'media error')), { once: true });
+          video.src = URL.createObjectURL(new Blob(chunks, { type: 'video/mp4' }));
+        });
+      };
+      armStall();
+      load().catch((error) => console.error(`Hero video failed to load: ${error.message}`)).finally(complete);
     }
   }
 
@@ -70,8 +88,10 @@ setupVideoViewers(document);
   // The clip's four corners travel from the window's corners to the strip's: left edge x 54, top
   // y 91, right edge the Z's diagonal (x = 94 + 0.637·y, Figma px) cropped against the 2nd grid
   // line, down to the bottom of the window, with the foot cut in from the left (from y 613, parallel to the diagonal).
-  // The video shifts with the clip so the cabinet lands in the strip. The hero labels fade out
-  // early (--hero) and the heading, copy and buttons come in over the last stretch (--in).
+  // The video shifts with the clip so the cabinet lands in the strip, and its frames follow the
+  // same progress; below desktop they follow the hero scrolling out of the window. The hero
+  // labels fade out early (--hero) and the heading, copy and buttons come in over the last
+  // stretch (--in).
   {
     const opener = document.querySelector('[data-opener]');
     const stage = opener && opener.querySelector('.opener__stage');
@@ -87,7 +107,34 @@ setupVideoViewers(document);
       const clamp = (v) => Math.min(1, Math.max(0, v));
       const lerp = (a, b, t) => a + (b - a) * t;
       const ease = (t) => t * t * (3 - 2 * t);
-      let queued = false;
+      const video = media.querySelector('video');
+      let queued = false, target = 0;
+      // Load-in: the clip plays backwards (last frame → first) once the gate opens, then the scroll
+      // takes over; scrolling during it hands over at once. reverse is the shown progress, -1 when off.
+      const INTRO_SPEED = 1;
+      let reverse = !matchMedia('(prefers-reduced-motion: reduce)').matches && window.scrollY < 2 ? 1 : -1;
+      // Every frame of the scrub encode is a keyframe; seek to frame centers, latest target wins.
+      const seek = () => {
+        if (!video || video.readyState < 1 || video.seeking || !Number.isFinite(video.duration)) return;
+        const fps = Number(video.dataset.fps), frames = Math.max(1, Math.round(video.duration * fps));
+        const p = reverse >= 0 ? reverse : target;
+        const time = (Math.min(frames - 1, Math.round(p * (frames - 1))) + 0.5) / fps;
+        if (Math.abs(video.currentTime - time) >= 0.5 / fps) video.currentTime = time;
+      };
+      window.addEventListener('lz:open', () => {
+        if (reverse < 0 || !video || !Number.isFinite(video.duration)) { reverse = -1; seek(); return; }
+        const start = performance.now(), ms = video.duration * 1000 / INTRO_SPEED;
+        const run = (now) => {
+          if (reverse < 0) return;
+          reverse = Math.max(0, 1 - (now - start) / ms);
+          if (reverse > 0) requestAnimationFrame(run); else reverse = -1;
+          seek();
+        };
+        requestAnimationFrame(run);
+      }, { once: true });
+      window.addEventListener('scroll', () => { if (reverse >= 0 && window.scrollY >= 2) { reverse = -1; seek(); } }, { passive: true });
+      video?.addEventListener('loadedmetadata', seek);
+      video?.addEventListener('seeked', seek);
       const update = () => {
         queued = false;
         if (!wide.matches) {
@@ -95,11 +142,14 @@ setupVideoViewers(document);
           media.style.removeProperty('--video-shift');
           if (rules) [1, 2, 3, 4].forEach((i) => rules.style.removeProperty('--p' + i));
           stage.style.removeProperty('--hero'); stage.style.removeProperty('--in');
+          const bottom = media.getBoundingClientRect().bottom;
+          target = clamp(window.scrollY / Math.max(1, window.scrollY + bottom)); seek();
           return;
         }
         const W = stage.clientWidth, H = stage.clientHeight, X = W / 1440, u = Math.min(X, H / 780);
         const r = opener.getBoundingClientRect(), range = r.height - window.innerHeight;
         const t = range > 0 ? clamp(-r.top / range) : 0;
+        target = t; seek();
         const a = t;
         const m = ease(a);
         // Strip (Figma 304:5099): the Z diagonal runs down from the top until it meets the 2nd grid
@@ -132,6 +182,138 @@ setupVideoViewers(document);
       window.addEventListener('resize', queue);
       wide.addEventListener('change', queue);
       update();
+
+      // Mouse parallax: the video tilts and drifts against the cursor while the labels drift with
+      // it, eased toward the pointer (--px / --py, -1 → 1) and back to centre when it leaves.
+      // A copper glow follows the cursor more closely (--gx / --gy in %, --glow fades it in/out).
+      const hover = matchMedia('(hover: hover) and (pointer: fine)');
+      const still = matchMedia('(prefers-reduced-motion: reduce)');
+      const FX_KEY = 'lz-tune.r2v3.hero-fx';
+      const FX = { tilt: 3, drift: 1.2, lab: 10, overscan: 1.07, follow: 0.08, depth: 5, vig: 0.38,
+        glowA: 0.6, glowSize: 380, glowFollow: 0.2, glowColor: '#d3633d', glowBlend: 'color-burn', grain: 0.35, ca: 2, caMotion: 12 };
+      let fx = { ...FX };
+      try { fx = { ...FX, ...JSON.parse(localStorage.getItem(FX_KEY)) }; } catch (e) {}
+      const applyFx = () => {
+        const hex = /^#[0-9a-f]{6}$/i.test(fx.glowColor) ? fx.glowColor : FX.glowColor;
+        const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
+        [['--tilt', fx.tilt], ['--drift', fx.drift], ['--lab', fx.lab], ['--overscan', fx.overscan], ['--depth', fx.depth],
+          ['--vig', fx.vig], ['--glow-a', fx.glowA], ['--glow-size', fx.glowSize], ['--glow-c', rgb], ['--glow-blend', fx.glowBlend], ['--grain', fx.grain]]
+          .forEach(([k, v]) => stage.style.setProperty(k, v));
+      };
+      applyFx();
+      // Chromatic aberration: red shifts toward the cursor and blue away from it, by Aberration ×
+      // the cursor's offset from centre plus Aberration on move × how far the tilt is still lagging
+      // (so it flares while the mouse moves and settles back). Unfiltered whenever it rounds to 0.
+      const caNodes = [...document.querySelectorAll('#hero-ca [data-ca]')];
+      let caOn = false, caLast = '';
+      const aberrate = () => {
+        if (!video || caNodes.length < 2) return;
+        const dx = fx.ca * now.x + fx.caMotion * (aim.x - now.x), dy = fx.ca * now.y + fx.caMotion * (aim.y - now.y);
+        const on = Math.hypot(dx, dy) >= 0.1;
+        if (on !== caOn) { caOn = on; video.classList.toggle('is-ca', on); }
+        if (!on) return;
+        const key = `${dx.toFixed(1)},${dy.toFixed(1)}`;
+        if (key === caLast) return;
+        caLast = key;
+        caNodes[0].setAttribute('dx', dx.toFixed(1)); caNodes[0].setAttribute('dy', dy.toFixed(1));
+        caNodes[1].setAttribute('dx', (-dx).toFixed(1)); caNodes[1].setAttribute('dy', (-dy).toFixed(1));
+      };
+      const RATE = { x: 0, y: 0, gx: 0, gy: 0, glow: 0.08 };
+      const aim = { x: 0, y: 0, gx: 50, gy: 50, glow: 0 }, now = { ...aim };
+      let tilt = 0;
+      const tiltOn = () => wide.matches && hover.matches && !still.matches;
+      const step = () => {
+        tilt = 0;
+        RATE.x = RATE.y = fx.follow; RATE.gx = RATE.gy = fx.glowFollow;
+        let moving = false;
+        for (const k in aim) {
+          now[k] += (aim[k] - now[k]) * RATE[k];
+          if (Math.abs(aim[k] - now[k]) < (k[0] === 'g' && k !== 'glow' ? 0.05 : 0.001)) now[k] = aim[k];
+          else moving = true;
+        }
+        if (moving) tilt = requestAnimationFrame(step);
+        stage.style.setProperty('--px', now.x.toFixed(4));
+        stage.style.setProperty('--py', now.y.toFixed(4));
+        stage.style.setProperty('--gx', now.gx.toFixed(2) + '%');
+        stage.style.setProperty('--gy', now.gy.toFixed(2) + '%');
+        stage.style.setProperty('--glow', now.glow.toFixed(3));
+        aberrate();
+      };
+      const steer = (x, y, on) => {
+        aim.x = x; aim.y = y; aim.glow = on ? 1 : 0;
+        if (on) { aim.gx = (x + 1) * 50; aim.gy = (y + 1) * 50; }
+        if (!tilt) tilt = requestAnimationFrame(step);
+      };
+      stage.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse' || !tiltOn()) return;
+        const r = stage.getBoundingClientRect();
+        const x = clamp((e.clientX - r.left) / r.width) * 2 - 1, y = clamp((e.clientY - r.top) / r.height) * 2 - 1;
+        // Start the glow under the cursor rather than sliding in from wherever it faded out.
+        if (now.glow < 0.01) { now.gx = (x + 1) * 50; now.gy = (y + 1) * 50; }
+        steer(x, y, true);
+      });
+      stage.addEventListener('pointerleave', () => steer(0, 0, false));
+      const settle = () => { if (!tiltOn()) steer(0, 0, false); };
+      [wide, hover, still].forEach((q) => q.addEventListener('change', settle));
+
+      // Tuning dock: parallax strength, depth vignette, and the cursor glow (blend, colour, size).
+      if (window.lzDock) {
+        const sec = window.lzDock.add({ id: 'hero-fx', title: 'Hero · parallax + glow', order: 0 });
+        const css = document.createElement('style');
+        css.textContent = `
+          * { box-sizing: border-box; }
+          .body { padding: 6px 12px 8px; }
+          .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 12px; }
+          .row label { flex: 1; }
+          .val { color: #9aa0aa; font-variant-numeric: tabular-nums; font-size: 11px; min-width: 38px; text-align: right; }
+          input[type=range] { width: 100px; accent-color: #5aa9ff; }
+          input[type=color] { width: 32px; height: 22px; border: none; background: none; padding: 0; cursor: pointer; }
+          select { background: #2a2d34; color: #e6e8ec; border: 1px solid rgba(255,255,255,.08); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; }
+          .foot { display: flex; gap: 6px; padding: 8px 12px; }
+          button { flex: 1; background: rgba(255,255,255,.07); color: #e6e8ec; border: 1px solid rgba(255,255,255,.08); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+          button:hover { background: rgba(255,255,255,.14); }`;
+        sec.root.appendChild(css);
+        const num = (k, label, min, max, step, fmt = (v) => `${v}`) => ({ k, label, min, max, step, fmt });
+        const ROWS = [
+          num('tilt', 'Tilt', 0, 10, 0.1, (v) => `${v}°`),
+          num('drift', 'Video drift', 0, 4, 0.1, (v) => `${v}%`),
+          num('lab', 'Label drift', 0, 40, 1, (v) => `${v}px`),
+          num('overscan', 'Overscan', 1, 1.25, 0.01, (v) => `${Math.round((v - 1) * 100)}%`),
+          num('follow', 'Follow', 0.02, 0.4, 0.01),
+          num('depth', 'Depth shift', 0, 15, 0.5, (v) => `${v}%`),
+          num('vig', 'Depth shadow', 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`),
+          { k: 'glowBlend', label: 'Glow blend', options: ['color-burn', 'color-dodge', 'overlay', 'soft-light', 'screen', 'multiply', 'hard-light', 'normal'] },
+          { k: 'glowColor', label: 'Glow colour', color: true },
+          num('glowA', 'Glow strength', 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`),
+          num('glowSize', 'Glow size', 80, 900, 10, (v) => `${v}px`),
+          num('glowFollow', 'Glow follow', 0.02, 1, 0.01),
+          num('grain', 'Glow grain', 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`),
+          num('ca', 'Aberration', 0, 15, 0.5, (v) => `${v}px`),
+          num('caMotion', 'Aberration on move', 0, 60, 1, (v) => `${v}px`),
+        ];
+        const save = () => { try { localStorage.setItem(FX_KEY, JSON.stringify(fx)); } catch (e) {} };
+        const inputs = ROWS.map((row) => {
+          const el = document.createElement('div'); el.className = 'row';
+          const field = row.options ? `<select>${row.options.map((o) => `<option>${o}</option>`).join('')}</select>`
+            : row.color ? '<input type="color">'
+            : `<span class="val"></span><input type="range" min="${row.min}" max="${row.max}" step="${row.step}">`;
+          el.innerHTML = `<label>${row.label}</label>${field}`;
+          const input = el.querySelector('input, select'), val = el.querySelector('.val');
+          const show = () => { input.value = fx[row.k]; if (val) val.textContent = row.fmt(fx[row.k]); };
+          input.addEventListener('input', () => {
+            fx[row.k] = row.options || row.color ? input.value : +input.value;
+            show(); save(); applyFx(); aberrate();
+          });
+          sec.body.appendChild(el);
+          return show;
+        });
+        inputs.forEach((f) => f());
+        const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'Copy';
+        copy.onclick = () => navigator.clipboard && navigator.clipboard.writeText(JSON.stringify(fx));
+        const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Reset';
+        reset.onclick = () => { fx = { ...FX }; save(); inputs.forEach((f) => f()); applyFx(); aberrate(); };
+        sec.foot.append(copy, reset);
+      }
     }
   }
 

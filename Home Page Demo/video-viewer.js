@@ -15,9 +15,11 @@ export function setupVideoViewers(document) {
     media.append(status, toggle, handoff);
     video.muted = video.defaultMuted = true;
     video.playsInline = true;
-    return { root, media, video, status, toggle, handoff, frame: 0, buttons: [...root.querySelectorAll('[data-view]')],
+    const buttons = [...root.querySelectorAll('[data-view]')];
+    const start = Math.max(0, buttons.findIndex((button) => button.getAttribute('aria-pressed') === 'true'));
+    return { root, media, video, status, toggle, handoff, frame: 0, buttons,
       base: root.dataset.videoBase, label: video.getAttribute('aria-label'),
-      index: 0, elapsed: 0, position: 0, ended: false, loaded: false, failed: false,
+      start, index: start, elapsed: 0, ended: false, loaded: false, failed: false, visible: false,
       blocked: false, paused: motion.matches, hovering: false, focused: false, generation: 0 };
   });
   let active = null, preferred = null, raf = 0, last = 0, queued = false;
@@ -74,6 +76,13 @@ export function setupVideoViewers(document) {
     p.video.src = path(p, 'mp4');
     p.video.load();
   };
+  const reset = (p, index) => {
+    if (p.frame) { p.video.cancelVideoFrameCallback(p.frame); p.frame = 0; }
+    p.video.pause(); p.generation++;
+    p.index = index; p.elapsed = 0; p.ended = p.loaded = p.failed = p.blocked = false;
+    p.video.removeAttribute('src'); p.video.load();
+    report(p, '');
+  };
   const select = (p, index, manual = false) => {
     if (p.handoff.hidden && p.video.readyState >= 2 && p.video.videoWidth && p.video.videoHeight) {
       const context = p.handoff.getContext('2d', { alpha: false });
@@ -86,12 +95,8 @@ export function setupVideoViewers(document) {
       context.drawImage(p.video, 0, 0);
       p.handoff.hidden = false;
     }
-    if (p.frame) { p.video.cancelVideoFrameCallback(p.frame); p.frame = 0; }
-    p.video.pause(); p.generation++;
-    p.index = index; p.elapsed = p.position = 0; p.ended = p.loaded = p.failed = p.blocked = false;
-    p.video.removeAttribute('src'); p.video.load();
+    reset(p, index);
     if (manual) { p.paused = false; preferred = p; }
-    report(p, '');
     update();
   };
   const canTick = (p) => playing(p) && !p.hovering && !p.focused;
@@ -128,12 +133,18 @@ export function setupVideoViewers(document) {
       if (raf) { view.cancelAnimationFrame(raf); raf = 0; }
     }
     for (const p of players) {
+      // Leaving the window rewinds to the starting view, so coming back replays it.
+      const shown = visible.includes(p);
+      if (p.visible && !shown) {
+        p.handoff.hidden = true; p.handoff.width = p.handoff.height = 0;
+        reset(p, p.start);
+      }
+      p.visible = shown;
       const rect = p.media.getBoundingClientRect();
       if (rect.bottom > -view.innerHeight && rect.top < view.innerHeight * 2) p.video.poster = poster(p);
       else if (p.loaded && p !== active) {
         if (p.frame) { p.video.cancelVideoFrameCallback(p.frame); p.frame = 0; }
         p.handoff.hidden = true; p.handoff.width = p.handoff.height = 0;
-        p.position = p.video.currentTime;
         p.video.pause(); p.loaded = false; p.generation++;
         p.video.removeAttribute('src'); p.video.load();
       }
@@ -144,9 +155,6 @@ export function setupVideoViewers(document) {
   const queue = () => { if (!queued) { queued = true; view.requestAnimationFrame(update); } };
   for (const p of players) {
     paint(p);
-    p.video.addEventListener('loadedmetadata', () => {
-      if (p.position && Number.isFinite(p.video.duration)) p.video.currentTime = Math.min(p.position, p.video.duration);
-    });
     p.video.addEventListener('loadeddata', () => { reveal(p); play(p); kick(); });
     p.video.addEventListener('seeked', () => reveal(p));
     p.video.addEventListener('playing', () => { p.blocked = false; report(p, ''); kick(); });

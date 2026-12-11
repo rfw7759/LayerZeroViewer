@@ -39,9 +39,21 @@
     <section class="opener" data-opener data-scroll-track aria-labelledby="opener-title">
       <div class="opener__stage">
         <div class="rules opener__rules" aria-hidden="true"></div>
-        <div class="opener__media" data-opener-media data-video-player data-video-base="video/RDP-ARM-600-2_02">
-          <video class="opener__video" muted playsinline preload="none" poster="video/RDP-ARM-600-2_02_Front.first.webp" aria-label="LayerZero power distribution cabinet, front view"></video>
+        <div class="opener__media" data-opener-media>
+          <video class="opener__video" data-src="video/Hero.scrub.mp4" muted playsinline preload="auto" poster="video/Hero.first.webp" data-fps="30" aria-label="LayerZero power distribution cabinet assembling as the page scrolls"></video>
         </div>
+        <!-- Hero chromatic aberration: main.js moves the red / blue offsets with the cursor -->
+        <svg class="opener__fx" width="0" height="0" aria-hidden="true" focusable="false">
+          <filter id="hero-ca" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+            <feOffset in="SourceGraphic" dx="0" dy="0" result="r0" data-ca="r"/>
+            <feColorMatrix in="r0" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>
+            <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>
+            <feOffset in="SourceGraphic" dx="0" dy="0" result="b0" data-ca="b"/>
+            <feColorMatrix in="b0" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>
+            <feBlend in="r" in2="g" mode="screen" result="rg"/>
+            <feBlend in="rg" in2="b" mode="screen"/>
+          </filter>
+        </svg>
 
         <nav class="nav" aria-label="Primary" data-nav>
           <a class="nav__logo" href="#" aria-label="LayerZero home">
@@ -117,22 +129,22 @@
       <div class="products__list ruled">
         <div class="rules" data-rules-reveal aria-hidden="true"></div>
 
-        <!-- Video views share the supplied cabinet clips until product-specific sets are available. -->
+        <!-- Each product's four views: video/<base>_Front|Doors|Perspective|Top.mp4 (+ .first.webp / .webp posters). -->
 
-        <!-- Product 1: wide 3D across columns 2–3; view menu + copy below -->
-        <article class="product product--wide" data-product data-video-player data-video-base="video/RDP-ARM-600-2_02">
+        <!-- Product 1: 800A 4-pole eSTS — wide 3D across columns 2–3; view menu + copy below -->
+        <article class="product product--wide" data-product data-video-player data-video-base="video/800A240-415V-4Pole-eSTS">
           <div class="product__info">
-            <p class="label-s product__type">eSTS</p>
+            <p class="label-s product__type">eSTS · 800A 4-pole</p>
             <h3 class="heading-3xs product__name">Static Transfer Switches</h3>
             <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
           </div>
           <div class="product__media">
-            <video class="product__video" muted playsinline preload="none" aria-label="Static transfer switch cabinet video"></video>
+            <video class="product__video" muted playsinline preload="none" aria-label="800A 4-pole eSTS static transfer switch video"></video>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
-            <button type="button" class="views__item" data-view="0" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
+            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
             <button type="button" class="views__item" data-view="1" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Doors</button>
-            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
             <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Top</button>
           </div>
           <div class="product__text">
@@ -149,20 +161,20 @@
           </div>
         </article>
 
-        <!-- Product 2 (copy duplicated from product 1 in Figma) -->
-        <article class="product" data-product data-video-player data-video-base="video/RDP-ARM-600-2_02">
+        <!-- Product 2: ePOD 400–500 kVA (copy duplicated from product 1 in Figma) -->
+        <article class="product" data-product data-video-player data-video-base="video/ePODs400-500kVa0240-415">
           <div class="product__info">
-            <p class="label-s product__type">ePODs</p>
+            <p class="label-s product__type">ePODs · 400–500 kVA</p>
             <h3 class="heading-3xs product__name">Power distribution units</h3>
-            <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
+            <a class="btn btn--copper product__cta" href="#">Explore ePODs</a>
           </div>
           <div class="product__media">
-            <video class="product__video" muted playsinline preload="none" aria-label="Power distribution unit video"></video>
+            <video class="product__video" muted playsinline preload="none" aria-label="ePOD 400–500 kVA power distribution unit video"></video>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
-            <button type="button" class="views__item" data-view="0" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
+            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
             <button type="button" class="views__item" data-view="1" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Doors</button>
-            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
             <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Top</button>
           </div>
           <div class="product__text">
@@ -179,20 +191,20 @@
           </div>
         </article>
 
-        <!-- Product 3 -->
+        <!-- Product 3: ARM 600 RDP -->
         <article class="product" data-product data-video-player data-video-base="video/RDP-ARM-600-2_02">
           <div class="product__info">
-            <p class="label-s product__type">ePODs</p>
-            <h3 class="heading-3xs product__name">Remote power panels</h3>
-            <a class="btn btn--copper product__cta" href="#">Explore eSTS</a>
+            <p class="label-s product__type">eRDPs · ARM 600</p>
+            <h3 class="heading-3xs product__name">Remote distribution panels</h3>
+            <a class="btn btn--copper product__cta" href="#">Explore eRDPs</a>
           </div>
           <div class="product__media">
-            <video class="product__video" muted playsinline preload="none" aria-label="Remote power panel video"></video>
+            <video class="product__video" muted playsinline preload="none" aria-label="ARM 600 remote distribution panel video"></video>
           </div>
           <div class="views label-s" role="group" aria-label="Model view" data-views>
-            <button type="button" class="views__item" data-view="0" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
+            <button type="button" class="views__item" data-view="0" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Front</button>
             <button type="button" class="views__item" data-view="1" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Doors</button>
-            <button type="button" class="views__item" data-view="2" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
+            <button type="button" class="views__item" data-view="2" aria-pressed="true"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Perspective</button>
             <button type="button" class="views__item" data-view="3" aria-pressed="false"><span class="views__mark" aria-hidden="true"><span class="views__fill"></span></span>Top</button>
           </div>
           <div class="product__text">
