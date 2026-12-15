@@ -14,29 +14,6 @@
      lines. Content sits 10px inside a column edge unless noted.
    ========================================================================== */
 
-/* ---- Brand fonts (self-hosted from ../Fonts) -----------------------------
-   Power Grotesk + Scto Grotesk are trial builds — swap in licensed files before launch. */
-@font-face {
-  font-family: "Power Grotesk"; font-weight: 400; font-display: swap;
-  src: url("../Fonts/PowerGroteskTrial-OTF/PowerGroteskTrial-Regular.otf") format("opentype");
-}
-@font-face {
-  font-family: "Power Grotesk"; font-weight: 500; font-display: swap;
-  src: url("../Fonts/PowerGroteskTrial-OTF/PowerGroteskTrial-Medium.otf") format("opentype");
-}
-@font-face {
-  font-family: "Scto Grotesk A"; font-weight: 400; font-display: swap;
-  src: url("../Fonts/Scto%20Grotesk%20A%20Trial/SctoGroteskATrial-Regular.otf") format("opentype");
-}
-@font-face {
-  font-family: "Scto Grotesk A"; font-weight: 500; font-display: swap;
-  src: url("../Fonts/Scto%20Grotesk%20A%20Trial/SctoGroteskATrial-Medium.otf") format("opentype");
-}
-@font-face {
-  font-family: "Spline Sans Mono"; font-weight: 300 700; font-display: swap; /* variable */
-  src: url("../Fonts/Spline_Sans_Mono/SplineSansMono-VariableFont_wght.ttf") format("truetype");
-}
-
 /* ---- Tokens (from Figma variables) -------------------------------------- */
 :root {
   --lz-copper: #d3633d;
